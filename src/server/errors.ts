@@ -1,4 +1,5 @@
 import { ulid } from "ulid";
+import { logger } from "./logger";
 
 export const REQUEST_ID_HEADER = "x-request-id";
 
@@ -12,6 +13,15 @@ export const ProblemCode = {
   INTERNAL_ERROR: "INTERNAL_ERROR",
   SERVICE_UNAVAILABLE: "SERVICE_UNAVAILABLE",
   METHOD_NOT_ALLOWED: "METHOD_NOT_ALLOWED",
+  CONFLICT: "CONFLICT",
+  INVALID_CURSOR: "INVALID_CURSOR",
+  CATEGORY_CYCLE_DETECTED: "CATEGORY_CYCLE_DETECTED",
+  UNIT_DIMENSION_MISMATCH: "UNIT_DIMENSION_MISMATCH",
+  CONVERSION_FACTOR_INVALID: "CONVERSION_FACTOR_INVALID",
+  INVALID_PRICE: "INVALID_PRICE",
+  STORE_PRODUCT_PRICE_REQUIRED: "STORE_PRODUCT_PRICE_REQUIRED",
+  STORE_SETTINGS_MISSING: "STORE_SETTINGS_MISSING",
+  STORE_ARCHIVED: "STORE_ARCHIVED",
   IDEMPOTENCY_IN_PROGRESS: "IDEMPOTENCY_IN_PROGRESS",
   IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_BODY:
     "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_BODY",
@@ -32,6 +42,34 @@ export interface ProblemDetails {
 
 export function getRequestId(request: Request): string {
   return request.headers.get(REQUEST_ID_HEADER) ?? ulid();
+}
+
+/**
+ * Domain/HTTP error with a stable problem code. Services throw this; route
+ * handlers translate it into a problem+json response.
+ */
+export class AppError extends Error {
+  readonly status: number;
+  readonly code: ProblemCodeValue | string;
+  readonly title: string;
+  readonly detail?: string;
+  readonly errors?: unknown;
+
+  constructor(
+    status: number,
+    code: ProblemCodeValue | string,
+    title: string,
+    detail?: string,
+    errors?: unknown,
+  ) {
+    super(detail ?? title);
+    this.name = "AppError";
+    this.status = status;
+    this.code = code;
+    this.title = title;
+    this.detail = detail;
+    this.errors = errors;
+  }
 }
 
 /**
@@ -68,4 +106,39 @@ export function problemResponse(
       ...options.headers,
     },
   });
+}
+
+/**
+ * Convert a thrown error into a problem+json response. Unknown errors are
+ * logged and reported as a generic 500 without leaking internals.
+ */
+export function toProblemResponse(
+  error: unknown,
+  options: { requestId: string; instance: string },
+): Response {
+  if (error instanceof AppError) {
+    return problemResponse(error.status, error.code, error.title, {
+      ...(error.detail ? { detail: error.detail } : {}),
+      ...(error.errors !== undefined ? { errors: error.errors } : {}),
+      instance: options.instance,
+      requestId: options.requestId,
+    });
+  }
+
+  logger.error("api.unhandled_error", {
+    requestId: options.requestId,
+    instance: options.instance,
+    error: error instanceof Error ? error.message : String(error),
+  });
+
+  return problemResponse(
+    500,
+    ProblemCode.INTERNAL_ERROR,
+    "Internal server error",
+    {
+      detail: "An unexpected error occurred.",
+      instance: options.instance,
+      requestId: options.requestId,
+    },
+  );
 }

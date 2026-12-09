@@ -1,4 +1,4 @@
-﻿# Invexa Architecture (Phase 1)
+﻿# Invexa Architecture (Phase 2)
 
 ## Runtime / Deployment
 - **App**: Next.js 16.5.1 (App Router) on Vercel Hobby. Node 22 LTS in CI; local dev on Node 20+.
@@ -12,22 +12,29 @@ src/
   app/
     api/v1/...            # thin route handlers (validation, auth, call service, map errors)
     api/internal/tick/    # internal dispatcher
-    (dashboard)/...       # admin UI (Phase 1 placeholder/layout only as needed)
+    (dashboard)/...       # admin UI (placeholder/layout only as needed)
   modules/
-    <domain>/
-      schema.ts           # Drizzle tables/enums/relations for domain
-      service.ts          # business logic, transactions
-      http.ts             # Zod schemas + request/response mapping
-      policies.ts         # authorization rules
+    catalog/
+      schemas.ts          # Zod contracts (single source of truth, also rendered to OpenAPI)
+      categories.ts       # category CRUD + cycle detection
+      brands.ts           # brand CRUD
+      units.ts            # measurement units
+      products.ts         # products + variants, canonical-unit validation
+      conversions.ts      # per-variant unit conversions
+      store-products.ts   # store overrides + getEffectiveProduct
   server/
     db.ts                 # postgres.js + drizzle
+    db-errors.ts          # SQLSTATE mapping -> stable API errors
     auth.ts               # Better Auth config
-    config.ts             # env parsing/validation
+    authz.ts              # session user, global role, store access
+    pagination.ts         # opaque keyset cursor helpers
+    http.ts               # route handler wrapper, body/query parsing
+    env.ts                # env parsing/validation
     logger.ts
     errors.ts             # problem+json helpers + stable codes
   lib/
     money.ts              # bigint minor units, currency precision
-    quantity.ts           # decimal.js NUMERIC(18,3) helpers
+    quantity.ts           # decimal.js NUMERIC(18,3) + conversion helpers
     ulid.ts
     signature.ts          # webhook HMAC
 ```

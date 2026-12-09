@@ -8,7 +8,7 @@ Status: `[ ]` pending, `[~]` in progress, `[x]` done, `[!]` blocked.
 - [x] Confirm constraints: Vercel Hobby, no Redis/worker, Postgres 18, Drizzle.
 - [x] Resolve architecture contradictions (inventory mode, currency placement, HYBRID scope).
 
-## Phase 1 - Foundation (current)
+## Phase 1 - Foundation
 - [x] Create `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/API.md`, `docs/DECISIONS.md`, `docs/CHECKLIST.md`.
 - [x] Add dependencies (drizzle-orm, drizzle-kit, postgres, better-auth, zod, decimal.js, ulid, vitest, testcontainers, tsx).
 - [x] Add env/config validation and `.env.example`.
@@ -27,9 +27,15 @@ Status: `[ ]` pending, `[~]` in progress, `[x]` done, `[!]` blocked.
 - [ ] Open PR to `main` (blocked: no git remote configured).
 
 ## Phase 2 - Catalog (products/variants/units/categories/brands)
-- [ ] Product/variant/category/brand CRUD services + APIs.
-- [ ] Unit conversions and canonical-unit validation.
-- [ ] Store product override model (no global price).
+- [x] Product/variant/category/brand CRUD services + APIs.
+- [x] Unit conversions and canonical-unit validation.
+- [x] Store product override model (no global price).
+- [x] AuthZ: global catalog writes require OWNER/ADMIN; catalog reads require a session; store products require store access.
+- [x] Opaque keyset pagination (default 25, hard max 100) across catalog lists.
+- [x] Domain error codes: CONFLICT, INVALID_CURSOR, CATEGORY_CYCLE_DETECTED, UNIT_DIMENSION_MISMATCH, CONVERSION_FACTOR_INVALID, INVALID_PRICE, STORE_PRODUCT_PRICE_REQUIRED, STORE_SETTINGS_MISSING, STORE_ARCHIVED.
+- [x] Extend OpenAPI generation and regenerate `openapi.json`.
+- [x] Integration tests for catalog services, store overrides, pricing precision, pagination, and store authorization.
+- [x] Run typecheck, lint, unit, integration, build; commit Phase 2.
 
 ## Phase 3 - Stores/Warehouses/Access
 - [ ] Store, store settings, warehouse, store_warehouse_access management.

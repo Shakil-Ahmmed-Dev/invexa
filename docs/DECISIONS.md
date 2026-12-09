@@ -52,3 +52,7 @@ Generic adapters and mapping tables only until real Grahok/Pushtidhara schema du
 
 ## D-017: Return Scope (2026-12-09)
 Single `POST /api/v1/returns` with RESTOCK/WRITE_OFF disposition; immutable records; no multi-stage/quarantine state machine in MVP.
+
+## D-018: Catalog API, Effective Product and Pricing (2026-12-09)
+Global catalog reads require a session; global writes require global OWNER/ADMIN. Store product reads require store access; writes require STORE_MANAGER or global admin; invisible stores return 404 and archived stores reject writes. Store product list/detail return the effective product (`getEffectiveProduct`) merging store overrides over catalog; `NULL` descriptive overrides inherit. Price exists only on `store_products`, is parsed with the store currency exponent from `store_settings.currency_code`, and is exposed as a decimal string; enabling requires a non-null price. Catalog lists use an opaque `(created_at, id)` keyset cursor (default 25, max 100). Units are dimension-tagged only; conversions live per variant with the base conversion implicit.
+

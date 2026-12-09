@@ -49,6 +49,14 @@ This Phase 1 deliverable establishes the verified repository baseline, architect
 - API foundation: health, me, internal tick auth contract, problem+json errors, request IDs.
 - Security baseline: env validation, secret handling, no secrets in logs.
 
+## Phase 2 Scope
+- Catalog services/APIs: categories (hierarchy + cycle rejection), brands, units, products, variants.
+- Per-variant unit conversions with dimension checks and implicit base-unit conversion.
+- Store product overrides (`store_products`) with store-only price; effective product merge reused by API and dashboard.
+- Global catalog writes restricted to OWNER/ADMIN; store endpoints require store-scoped access (global admins bypass).
+- Cursor pagination, stable problem codes, generated OpenAPI for every catalog endpoint.
+- Integration tests for catalog, store overrides, pricing precision, pagination, and authorization.
+
 ## Risks
 - Better Auth + Next 16.5.1 + Drizzle/Postgres compatibility must be verified before coding around assumptions.
 - Vercel Hobby limits cron/background processing; correctness uses lazy expiry and transactional outbox.

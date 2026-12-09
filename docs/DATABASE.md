@@ -26,7 +26,7 @@
 - `brands(id, name, slug, status, ...)`.
 - `products(id, name, slug, description, image_url, category_id, brand_id, measurement_dimension, status, ...)`; no price fields.
 - `product_variants(id, product_id, sku, barcode, base_unit, measurement_dimension, status, ...)`; no price fields.
-- `units(code PK, dimension, factor_to_base NUMERIC(18,3), ...)`; `variant_unit_conversions(variant_id, from_unit_code, to_unit_code, factor NUMERIC(18,3), ...)`, dimension-compatibility checks.
+- `units(code PK, name, dimension, ...)`: units are dimension-tagged only. Conversion factors are per variant in `variant_unit_conversions(variant_id, unit_code, factor_to_base NUMERIC(18,3), ...)`, UNIQUE `(variant_id, unit_code)`, positive factor, dimension compatibility enforced in the service; the base-unit conversion is implicit and is not stored.
 - `store_products(store_id, variant_id, enabled BOOLEAN NOT NULL DEFAULT FALSE, price_minor_units BIGINT NULL, title NULL, description NULL, image_url NULL, ...)` UNIQUE `(store_id, variant_id)`; NULL means inherit descriptive fields; price is store-only; enabled requires non-null valid price.
 
 ## Warehouses / Inventory

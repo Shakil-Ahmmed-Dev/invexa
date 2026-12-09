@@ -1,4 +1,11 @@
-import { REQUEST_ID_HEADER } from "./errors";
+import { z } from "zod";
+import {
+  AppError,
+  getRequestId,
+  ProblemCode,
+  REQUEST_ID_HEADER,
+  toProblemResponse,
+} from "./errors";
 
 /**
  * JSON success response that always echoes the request id so clients and logs
@@ -18,6 +25,14 @@ export function jsonResponse(
   });
 }
 
+/** 204 response that still carries the correlation id. */
+export function emptyResponse(requestId: string): Response {
+  return new Response(null, {
+    status: 204,
+    headers: { [REQUEST_ID_HEADER]: requestId },
+  });
+}
+
 /** Constant-time string comparison that tolerates unequal lengths. */
 export function timingSafeEqual(a: string, b: string): boolean {
   const aBytes = new TextEncoder().encode(a);
@@ -29,4 +44,98 @@ export function timingSafeEqual(a: string, b: string): boolean {
     diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
   }
   return diff === 0;
+}
+
+/**
+ * Route handler helper: resolves the request id/instance, runs the handler and
+ * maps thrown errors to problem+json. Keeps every handler free of try/catch.
+ */
+export async function handleApi(
+  request: Request,
+  handler: (context: { requestId: string; instance: string }) => Promise<Response>,
+): Promise<Response> {
+  const requestId = getRequestId(request);
+  const instance = new URL(request.url).pathname;
+  try {
+    return await handler({ requestId, instance });
+  } catch (error) {
+    return toProblemResponse(error, { requestId, instance });
+  }
+}
+
+/** Parse a JSON request body against a Zod schema, mapping failures to 400. */
+export async function readJsonBody<T>(
+  request: Request,
+  schema: z.ZodType<T>,
+): Promise<T> {
+  const raw = await request.text();
+  if (raw.trim().length === 0) {
+    throw new AppError(
+      400,
+      ProblemCode.BAD_REQUEST,
+      "Invalid request body",
+      "A JSON request body is required.",
+    );
+  }
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new AppError(
+      400,
+      ProblemCode.BAD_REQUEST,
+      "Invalid request body",
+      "Body must be valid JSON.",
+    );
+  }
+
+  const result = schema.safeParse(parsed);
+  if (!result.success) {
+    throw new AppError(
+      400,
+      ProblemCode.VALIDATION_FAILED,
+      "Invalid request body",
+      "Body does not match the endpoint contract.",
+      result.error.issues,
+    );
+  }
+  return result.data;
+}
+
+/** Parse query parameters against a Zod schema, mapping failures to 400. */
+export function readQuery<T>(request: Request, schema: z.ZodType<T>): T {
+  const raw: Record<string, string> = {};
+  new URL(request.url).searchParams.forEach((value, key) => {
+    // First occurrence wins; repeated parameters are not part of the contract.
+    if (!(key in raw)) raw[key] = value;
+  });
+
+  const result = schema.safeParse(raw);
+  if (!result.success) {
+    throw new AppError(
+      400,
+      ProblemCode.VALIDATION_FAILED,
+      "Invalid query parameters",
+      "Query string does not match the endpoint contract.",
+      result.error.issues,
+    );
+  }
+  return result.data;
+}
+
+const UuidSchema = z.uuid();
+
+/** Validate a UUID path parameter. Invalid ids are reported as 404. */
+export function readUuidParam(value: string, field: string): string {
+  const result = UuidSchema.safeParse(value);
+  if (!result.success) {
+    throw new AppError(
+      404,
+      ProblemCode.NOT_FOUND,
+      "Not found",
+      `No resource exists for ${field} "${value}".`,
+    );
+  }
+  return result.data;
 }

@@ -2,10 +2,44 @@ import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
 import { createDocument } from "zod-openapi";
+import {
+  BrandCreate,
+  BrandDto,
+  BrandListQuery,
+  BrandPage,
+  BrandUpdate,
+  CategoryCreate,
+  CategoryDto,
+  CategoryListQuery,
+  CategoryPage,
+  CategoryUpdate,
+  ProductCreate,
+  ProductDetail,
+  ProductDto,
+  ProductListQuery,
+  ProductPage,
+  ProductUpdate,
+  StoreProductDto,
+  StoreProductListQuery,
+  StoreProductPage,
+  StoreProductUpdate,
+  UnitConversionDto,
+  UnitConversionList,
+  UnitConversionUpsert,
+  UnitCreate,
+  UnitDto,
+  UnitList,
+  UnitListQuery,
+  VariantCreate,
+  VariantDto,
+  VariantListQuery,
+  VariantPage,
+  VariantUpdate,
+} from "@/modules/catalog/schemas";
 
 /**
- * Generates `openapi.json` from the Zod schemas that also validate responses.
- * Run with `pnpm openapi:generate` and commit the output.
+ * Generates `openapi.json` from the Zod schemas that also validate requests and
+ * responses. Run with `pnpm openapi:generate` and commit the output.
  */
 
 const Problem = z
@@ -17,6 +51,7 @@ const Problem = z
     detail: z.string().optional(),
     instance: z.string().optional(),
     requestId: z.string().optional(),
+    errors: z.unknown().optional(),
   })
   .meta({ id: "Problem" });
 
@@ -70,24 +105,62 @@ const TickResponse = z
 const problemContent = {
   "application/problem+json": { schema: Problem },
 };
+const json = (schema: z.ZodType) => ({
+  "application/json": { schema },
+});
+
+const errorResponse = (description: string) => ({
+  description,
+  content: problemContent,
+});
+
+const commonErrors = {
+  400: errorResponse("Malformed request, body or cursor"),
+  401: errorResponse("Not authenticated"),
+  403: errorResponse("Insufficient role"),
+  404: errorResponse("Not found or not visible"),
+  409: errorResponse("Conflict with existing data"),
+  422: errorResponse("Request violates a domain rule"),
+};
+
+const idPath = (name: string) =>
+  z.object({ [name]: z.uuid().meta({ description: `${name} (UUID)` }) });
 
 const document = createDocument({
   openapi: "3.1.0",
   info: {
     title: "Invexa API",
     version: "1.0.0",
-    description: "Centralized inventory platform API. Phase 1 foundation.",
+    description:
+      "Centralized inventory platform API. Catalog endpoints require a session; catalog writes require OWNER/ADMIN.",
+  },
+  security: [{ sessionCookie: [] }],
+  components: {
+    securitySchemes: {
+      sessionCookie: {
+        type: "apiKey",
+        in: "cookie",
+        name: "better-auth.session_token",
+        description: "Better Auth database session cookie.",
+      },
+      internalBearer: {
+        type: "http",
+        scheme: "bearer",
+        description: "CRON_SECRET bearer token for the internal tick.",
+      },
+    },
   },
   paths: {
     "/api/v1/health": {
       get: {
         summary: "Health check",
+        security: [],
         responses: {
           "200": {
             description: "Service and database healthy",
-            content: { "application/json": { schema: Health } },
+            content: json(Health),
           },
-          "503": { description: "Database unavailable", content: problemContent },
+          "503": errorResponse("Database unavailable"),
         },
       },
     },
@@ -95,28 +168,267 @@ const document = createDocument({
       get: {
         summary: "Current session and store access",
         responses: {
-          "200": {
-            description: "Current user",
-            content: { "application/json": { schema: Me } },
-          },
-          "401": { description: "Not authenticated", content: problemContent },
+          "200": { description: "Current user", content: json(Me) },
+          "401": errorResponse("Not authenticated"),
         },
       },
     },
     "/api/internal/tick": {
       post: {
         summary: "Run bounded background work",
+        security: [{ internalBearer: [] }],
         requestBody: {
           required: false,
-          content: { "application/json": { schema: TickRequest } },
+          content: json(TickRequest),
         },
         responses: {
+          "200": { description: "Tick summary", content: json(TickResponse) },
+          "400": errorResponse("Invalid categories"),
+          "401": errorResponse("Invalid bearer token"),
+        },
+      },
+    },
+
+    "/api/v1/categories": {
+      get: {
+        summary: "List categories",
+        requestParams: { query: CategoryListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(CategoryPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create a category",
+        requestBody: { required: true, content: json(CategoryCreate) },
+        responses: {
+          "201": { description: "Created", content: json(CategoryDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/categories/{categoryId}": {
+      get: {
+        summary: "Get a category",
+        requestParams: { path: idPath("categoryId") },
+        responses: {
+          "200": { description: "Category", content: json(CategoryDto) },
+          ...commonErrors,
+        },
+      },
+      patch: {
+        summary: "Update a category (rename, reparent, archive)",
+        requestParams: { path: idPath("categoryId") },
+        requestBody: { required: true, content: json(CategoryUpdate) },
+        responses: {
+          "200": { description: "Updated", content: json(CategoryDto) },
+          ...commonErrors,
+        },
+      },
+    },
+
+    "/api/v1/brands": {
+      get: {
+        summary: "List brands",
+        requestParams: { query: BrandListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(BrandPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create a brand",
+        requestBody: { required: true, content: json(BrandCreate) },
+        responses: {
+          "201": { description: "Created", content: json(BrandDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/brands/{brandId}": {
+      get: {
+        summary: "Get a brand",
+        requestParams: { path: idPath("brandId") },
+        responses: {
+          "200": { description: "Brand", content: json(BrandDto) },
+          ...commonErrors,
+        },
+      },
+      patch: {
+        summary: "Update a brand",
+        requestParams: { path: idPath("brandId") },
+        requestBody: { required: true, content: json(BrandUpdate) },
+        responses: {
+          "200": { description: "Updated", content: json(BrandDto) },
+          ...commonErrors,
+        },
+      },
+    },
+
+    "/api/v1/units": {
+      get: {
+        summary: "List measurement units",
+        requestParams: { query: UnitListQuery },
+        responses: {
+          "200": { description: "Units", content: json(UnitList) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create a measurement unit",
+        requestBody: { required: true, content: json(UnitCreate) },
+        responses: {
+          "201": { description: "Created", content: json(UnitDto) },
+          ...commonErrors,
+        },
+      },
+    },
+
+    "/api/v1/products": {
+      get: {
+        summary: "List products",
+        requestParams: { query: ProductListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(ProductPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create a product",
+        requestBody: { required: true, content: json(ProductCreate) },
+        responses: {
+          "201": { description: "Created", content: json(ProductDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/products/{productId}": {
+      get: {
+        summary: "Get a product with its variants",
+        requestParams: { path: idPath("productId") },
+        responses: {
+          "200": { description: "Product", content: json(ProductDetail) },
+          ...commonErrors,
+        },
+      },
+      patch: {
+        summary: "Update a product (fields, status, archive)",
+        requestParams: { path: idPath("productId") },
+        requestBody: { required: true, content: json(ProductUpdate) },
+        responses: {
+          "200": { description: "Updated", content: json(ProductDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/products/{productId}/variants": {
+      get: {
+        summary: "List variants of a product",
+        requestParams: { path: idPath("productId"), query: VariantListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(VariantPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create a variant",
+        requestParams: { path: idPath("productId") },
+        requestBody: { required: true, content: json(VariantCreate) },
+        responses: {
+          "201": { description: "Created", content: json(VariantDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/variants/{variantId}": {
+      get: {
+        summary: "Get a variant",
+        requestParams: { path: idPath("variantId") },
+        responses: {
+          "200": { description: "Variant", content: json(VariantDto) },
+          ...commonErrors,
+        },
+      },
+      patch: {
+        summary: "Update a variant (sku, barcode, status)",
+        requestParams: { path: idPath("variantId") },
+        requestBody: { required: true, content: json(VariantUpdate) },
+        responses: {
+          "200": { description: "Updated", content: json(VariantDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/variants/{variantId}/unit-conversions": {
+      get: {
+        summary: "List unit conversions for a variant",
+        requestParams: { path: idPath("variantId") },
+        responses: {
           "200": {
-            description: "Tick summary",
-            content: { "application/json": { schema: TickResponse } },
+            description: "Conversions",
+            content: json(UnitConversionList),
           },
-          "400": { description: "Invalid categories", content: problemContent },
-          "401": { description: "Invalid bearer token", content: problemContent },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create or replace a variant unit conversion",
+        requestParams: { path: idPath("variantId") },
+        requestBody: { required: true, content: json(UnitConversionUpsert) },
+        responses: {
+          "201": { description: "Created or replaced", content: json(UnitConversionDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/variants/{variantId}/unit-conversions/{unitCode}": {
+      delete: {
+        summary: "Delete a variant unit conversion",
+        requestParams: {
+          path: z.object({
+            variantId: z.uuid(),
+            unitCode: z.string().min(1).meta({ description: "Unit code" }),
+          }),
+        },
+        responses: {
+          "204": { description: "Deleted" },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}/products": {
+      get: {
+        summary: "List configured store products with effective values",
+        requestParams: {
+          path: idPath("storeId"),
+          query: StoreProductListQuery,
+        },
+        responses: {
+          "200": { description: "Cursor page", content: json(StoreProductPage) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}/products/{variantId}": {
+      get: {
+        summary: "Resolve the effective product for a store",
+        requestParams: {
+          path: z.object({ storeId: z.uuid(), variantId: z.uuid() }),
+        },
+        responses: {
+          "200": { description: "Effective product", content: json(StoreProductDto) },
+          ...commonErrors,
+        },
+      },
+      put: {
+        summary: "Create or update a store product override",
+        requestParams: {
+          path: z.object({ storeId: z.uuid(), variantId: z.uuid() }),
+        },
+        requestBody: { required: true, content: json(StoreProductUpdate) },
+        responses: {
+          "200": { description: "Effective product", content: json(StoreProductDto) },
+          ...commonErrors,
         },
       },
     },
