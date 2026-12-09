@@ -99,8 +99,11 @@ Status: `[ ]` pending, `[~]` in progress, `[x]` done, `[!]` blocked.
 - [x] Implement `erp_product_mappings` admin CRUD/bulk-upsert APIs, `catalog:read` machine lookup/resolve APIs, and `audit_log` entries.
 - [x] Add `ERP_ADAPTER_NOT_FOUND` / `EXTERNAL_PRODUCT_UNMAPPED` problem codes, regenerate `openapi.json`, and add unit + integration tests.
 
-## Phase 10 - Migration/Import (Ready — unblocked by Phase 9)
-- [ ] Dry-run import, mapping, opening stock, reconciliation reports.
+## Phase 10 - Migration/Import (Complete)
+- [x] Dry-run & live import batches (`POST/GET /api/v1/integrations/clients/{clientId}/imports`, `GET .../imports/{batchId}`, `POST .../execute`, `POST .../cancel`) with `ErpAdapter` validation, atomic failure isolation, and `audit_log` + outbox events (`inventory.stock_adjusted`, `import.batch_completed`).
+- [x] Product mapping resolution/upsert (`erp_product_mappings`), `store_products` price sync, and `CENTRAL`/`WAREHOUSE` `OPENING` stock movements with duplicate opening-stock guard (`skipExistingOpeningStock`) and `openingStockOverride` for negative legacy `inStock`.
+- [x] Read-only `REPEATABLE READ` migration reconciliation report (`GET .../imports/{batchId}/reconciliation`) comparing legacy ERP prices/stock against Invexa mappings, `store_products`, projections, `OPENING` movements, and `checkVariantLedgerDrift`.
+- [x] Add `IMPORT_BATCH_NOT_EXECUTABLE` / `IMPORT_BATCH_NOT_CANCELLABLE` problem codes, regenerate `openapi.json`, update docs (`API.md`, `ARCHITECTURE.md`, `DECISIONS.md`), and add unit + integration tests.
 
 ## Blockers / Prerequisites
 - [!] HYBRID reservation policy semantics remain deferred unless real order lifecycle conditions require mid-fulfillment partial-expiry rules.

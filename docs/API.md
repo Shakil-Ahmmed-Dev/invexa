@@ -284,6 +284,18 @@ ERP adapter & mapping rules (D-025):
 - Order status lifecycle mapping: `Pending` / `On Hold` / `Confirmed` -> `RESERVE`; `Shipped` / `Delivered` -> `FULFILL`; `Cancelled` -> `CANCEL`.
 - Legacy `Product.inStock < 0` emits `NEGATIVE_OPENING_STOCK` (`WARNING`) with `openingStockQuantity: null` so Phase 10 imports never fabricate negative opening stock.
 
+## Phase 10 Migration / Import Endpoints (Admin)
+Restricted to global `OWNER` or `ADMIN`.
+
+| Method | Path | Role | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/v1/integrations/clients/{clientId}/imports` | OWNER/ADMIN | Cursor page of `import_batches` with computed summary counts; filters `dryRun`, `status`. |
+| POST | `/api/v1/integrations/clients/{clientId}/imports` | OWNER/ADMIN | Run a dry-run (`dryRun: true`) or live (`dryRun: false`) migration batch of up to 500 ERP product payloads (`201`). Validates payloads via the client's `ErpAdapter`, resolves/assigns mappings, syncs `store_products`, posts `OPENING` `stock_movements`, emits outbox events, and records `audit_log`. |
+| GET | `/api/v1/integrations/clients/{clientId}/imports/{batchId}` | OWNER/ADMIN | Batch detail with `items` and `validationResults`. |
+| POST | `/api/v1/integrations/clients/{clientId}/imports/{batchId}/execute` | OWNER/ADMIN | Executes a `COMPLETED` dry-run batch as a live import (`201`), with optional `itemOverrides`, `defaultWarehouseId`, and `options`. Rejects non-dry-run or non-completed batches with `409 IMPORT_BATCH_NOT_EXECUTABLE`. |
+| POST | `/api/v1/integrations/clients/{clientId}/imports/{batchId}/cancel` | OWNER/ADMIN | Marks a dry-run or failed batch as `CANCELLED`. Rejects already-cancelled or completed live batches with `409 IMPORT_BATCH_NOT_CANCELLABLE`. |
+| GET | `/api/v1/integrations/clients/{clientId}/imports/{batchId}/reconciliation` | OWNER/ADMIN | Read-only `REPEATABLE READ` migration reconciliation report comparing legacy ERP prices and opening stock against `erp_product_mappings`, `store_products`, `stock_pools`/`warehouse_stock`, `stock_movements`, and `checkVariantLedgerDrift`. |
+
 ## Pagination / Idempotency / Versioning
 - Cursor pagination: opaque base64url cursor over `(created_at, id)` ordered descending; `limit` defaults to 25 and is capped at 100. Malformed cursors return `400 INVALID_CURSOR`. Responses are `{ "data": [...], "nextCursor": "..." | null }`.
 - Idempotency header `Idempotency-Key` required on stock-changing integration endpoints (Phase 6+).

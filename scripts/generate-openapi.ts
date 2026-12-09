@@ -139,6 +139,15 @@ import {
   ErpProductMappingResolveResponse,
   ErpProductMappingUpdate,
 } from "@/modules/erp/schemas";
+import {
+  ImportBatchCreate,
+  ImportBatchDetailDto,
+  ImportBatchDto,
+  ImportBatchExecute,
+  ImportBatchListQuery,
+  ImportBatchPage,
+  ImportReconciliationReportDto,
+} from "@/modules/imports/schemas";
 
 /**
  * Generates `openapi.json` from the Zod schemas that also validate requests and
@@ -1380,6 +1389,86 @@ const document = createDocument({
           "200": {
             description: "Resolved mappings and unmapped IDs",
             content: json(ErpProductMappingResolveResponse),
+          },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/imports": {
+      get: {
+        summary: "List ERP migration import batches for an integration client (OWNER/ADMIN)",
+        tags: ["Imports"],
+        requestParams: {
+          path: idPath("clientId"),
+          query: ImportBatchListQuery,
+        },
+        responses: {
+          "200": { description: "Cursor page", content: json(ImportBatchPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create and run a dry-run or live ERP migration import batch (OWNER/ADMIN)",
+        tags: ["Imports"],
+        requestParams: { path: idPath("clientId") },
+        requestBody: { required: true, content: json(ImportBatchCreate) },
+        responses: {
+          "201": { description: "Import batch processed", content: json(ImportBatchDetailDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/imports/{batchId}": {
+      get: {
+        summary: "Get an ERP migration import batch with items and validation issues (OWNER/ADMIN)",
+        tags: ["Imports"],
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), batchId: z.uuid() }),
+        },
+        responses: {
+          "200": { description: "Import batch detail", content: json(ImportBatchDetailDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/imports/{batchId}/execute": {
+      post: {
+        summary: "Execute a completed dry-run import batch as a live import (OWNER/ADMIN)",
+        tags: ["Imports"],
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), batchId: z.uuid() }),
+        },
+        requestBody: { required: false, content: json(ImportBatchExecute) },
+        responses: {
+          "201": { description: "Live import batch executed", content: json(ImportBatchDetailDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/imports/{batchId}/cancel": {
+      post: {
+        summary: "Cancel a dry-run or failed import batch (OWNER/ADMIN)",
+        tags: ["Imports"],
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), batchId: z.uuid() }),
+        },
+        responses: {
+          "200": { description: "Cancelled", content: json(ImportBatchDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/imports/{batchId}/reconciliation": {
+      get: {
+        summary: "Generate a read-only migration reconciliation report for an import batch (OWNER/ADMIN)",
+        tags: ["Imports"],
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), batchId: z.uuid() }),
+        },
+        responses: {
+          "200": {
+            description: "Migration reconciliation report",
+            content: json(ImportReconciliationReportDto),
           },
           ...commonErrors,
         },

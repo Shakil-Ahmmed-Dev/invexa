@@ -1,4 +1,4 @@
-﻿# Invexa Architecture (Phase 9)
+﻿# Invexa Architecture (Phase 10)
 
 ## Runtime / Deployment
 - **App**: Next.js 16.5.1 (App Router) on Vercel Hobby. Node 22 LTS in CI; local dev on Node 20+.
@@ -51,6 +51,9 @@ src/
         grahok.ts         # Grahok adapter registration
         pustidhara.ts     # Pushtidhara adapter registration (with pushtidhara alias)
         registry.ts       # Adapter registry & payload normalization preview
+    imports/
+      schemas.ts          # Zod contracts for migration/import batches, execution, and reconciliation
+      imports.ts          # Dry-run/live import batches, mapping upsert, opening stock, reconciliation report
     returns/
       schemas.ts          # Zod contracts for stock returns (RESTOCK / WRITE_OFF)
       returns.ts          # return recording, restock movements, list/get

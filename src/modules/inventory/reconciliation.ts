@@ -1,3 +1,6 @@
+import type { Sql, TransactionSql } from "postgres";
+
+export type ReconciliationSql = Sql | TransactionSql;
 import { z } from "zod";
 import { getSql } from "@/server/db";
 import { AppError, ProblemCode } from "@/server/errors";
@@ -46,6 +49,124 @@ interface WarehouseCheckRow {
   actual: string;
 }
 
+async function evaluatePoolsAndWarehouses(
+  sql: ReconciliationSql,
+  pools: PoolCheckRow[],
+): Promise<Drift[]> {
+  const drift: Drift[] = [];
+  const variantIds = pools.map((row) => row.variant_id);
+
+  for (const pool of pools) {
+    const onHand = q(pool.on_hand);
+    const ledgerCentral = q(pool.ledger_central);
+    if (!ledgerCentral.equals(onHand)) {
+      drift.push({
+        kind: "POOL_ON_HAND",
+        variantId: pool.variant_id,
+        warehouseId: null,
+        expected: formatQuantity(ledgerCentral),
+        actual: formatQuantity(onHand),
+      });
+    }
+
+    const reserved = q(pool.reserved);
+    const ledgerReserved = q(pool.ledger_reserved);
+    if (!ledgerReserved.equals(reserved)) {
+      drift.push({
+        kind: "RESERVED",
+        variantId: pool.variant_id,
+        warehouseId: null,
+        expected: formatQuantity(ledgerReserved),
+        actual: formatQuantity(reserved),
+      });
+    }
+
+    // CENTRAL is covered by a CHECK constraint; WAREHOUSE needs this check.
+    const total = q(pool.warehouse_total);
+    if (pool.tracking_mode === "WAREHOUSE" && reserved.gt(total)) {
+      drift.push({
+        kind: "RESERVED_EXCEEDS_ON_HAND",
+        variantId: pool.variant_id,
+        warehouseId: null,
+        expected: formatQuantity(total),
+        actual: formatQuantity(reserved),
+      });
+    }
+  }
+
+  if (variantIds.length > 0) {
+    const warehouseRows = await sql<WarehouseCheckRow[]>`
+      with ledger as (
+        select variant_id, warehouse_id, sum(quantity_delta) as total
+          from stock_movements
+         where warehouse_id is not null and variant_id = any(${variantIds}::uuid[])
+         group by variant_id, warehouse_id
+      ), projection as (
+        select variant_id, warehouse_id, on_hand_quantity as total
+          from warehouse_stock
+         where variant_id = any(${variantIds}::uuid[])
+      )
+      select
+        coalesce(l.variant_id, p.variant_id) as variant_id,
+        coalesce(l.warehouse_id, p.warehouse_id) as warehouse_id,
+        coalesce(l.total, 0)::text as expected,
+        coalesce(p.total, 0)::text as actual
+      from ledger l
+      full outer join projection p
+        on p.variant_id = l.variant_id and p.warehouse_id = l.warehouse_id
+      where coalesce(l.total, 0) <> coalesce(p.total, 0)
+      order by 1, 2
+    `;
+    for (const row of warehouseRows) {
+      drift.push({
+        kind: "WAREHOUSE_ON_HAND",
+        variantId: row.variant_id,
+        warehouseId: row.warehouse_id,
+        expected: formatQuantity(q(row.expected)),
+        actual: formatQuantity(q(row.actual)),
+      });
+    }
+  }
+
+  return drift;
+}
+
+/**
+ * Recompute projections from the append-only ledgers for a fixed set of
+ * variant IDs inside an active read-only snapshot.
+ */
+export async function checkVariantLedgerDrift(
+  sql: ReconciliationSql,
+  variantIds: string[],
+): Promise<Drift[]> {
+  const uniqueIds = [...new Set(variantIds)];
+  if (uniqueIds.length === 0) return [];
+
+  const pools = await sql<PoolCheckRow[]>`
+    select
+      p.variant_id,
+      p.tracking_mode,
+      p.on_hand_quantity::text as on_hand,
+      p.reserved_quantity::text as reserved,
+      (select coalesce(sum(m.quantity_delta), 0)::text
+         from stock_movements m
+        where m.variant_id = p.variant_id and m.warehouse_id is null) as ledger_central,
+      (select coalesce(sum(case when e.event_type = 'RESERVED'
+                                 then e.quantity else -e.quantity end), 0)::text
+         from reservation_events e
+         join reservation_items i on i.id = e.reservation_item_id
+        where i.variant_id = p.variant_id) as ledger_reserved,
+      (select coalesce(sum(w.on_hand_quantity), 0)::text
+         from warehouse_stock w
+        where w.variant_id = p.variant_id) as warehouse_total
+    from stock_pools p
+    where p.variant_id = any(${uniqueIds}::uuid[])
+    order by p.variant_id
+  `;
+
+  return evaluatePoolsAndWarehouses(sql, pools);
+}
+
 /**
  * Recompute projections from the append-only ledgers for one page of pools
  * (ordered by variant id) and report every mismatch. Read-only: drift is
@@ -82,80 +203,7 @@ export async function reconcileInventory(
     `;
 
     const page = pools.slice(0, query.limit);
-    const drift: Drift[] = [];
-    const variantIds = page.map((row) => row.variant_id);
-
-    for (const pool of page) {
-      const onHand = q(pool.on_hand);
-      const ledgerCentral = q(pool.ledger_central);
-      if (!ledgerCentral.equals(onHand)) {
-        drift.push({
-          kind: "POOL_ON_HAND",
-          variantId: pool.variant_id,
-          warehouseId: null,
-          expected: formatQuantity(ledgerCentral),
-          actual: formatQuantity(onHand),
-        });
-      }
-
-      const reserved = q(pool.reserved);
-      const ledgerReserved = q(pool.ledger_reserved);
-      if (!ledgerReserved.equals(reserved)) {
-        drift.push({
-          kind: "RESERVED",
-          variantId: pool.variant_id,
-          warehouseId: null,
-          expected: formatQuantity(ledgerReserved),
-          actual: formatQuantity(reserved),
-        });
-      }
-
-      // CENTRAL is covered by a CHECK constraint; WAREHOUSE needs this check.
-      const total = q(pool.warehouse_total);
-      if (pool.tracking_mode === "WAREHOUSE" && reserved.gt(total)) {
-        drift.push({
-          kind: "RESERVED_EXCEEDS_ON_HAND",
-          variantId: pool.variant_id,
-          warehouseId: null,
-          expected: formatQuantity(total),
-          actual: formatQuantity(reserved),
-        });
-      }
-    }
-
-    if (variantIds.length > 0) {
-      const warehouseRows = await sql<WarehouseCheckRow[]>`
-        with ledger as (
-          select variant_id, warehouse_id, sum(quantity_delta) as total
-            from stock_movements
-           where warehouse_id is not null and variant_id = any(${variantIds}::uuid[])
-           group by variant_id, warehouse_id
-        ), projection as (
-          select variant_id, warehouse_id, on_hand_quantity as total
-            from warehouse_stock
-           where variant_id = any(${variantIds}::uuid[])
-        )
-        select
-          coalesce(l.variant_id, p.variant_id) as variant_id,
-          coalesce(l.warehouse_id, p.warehouse_id) as warehouse_id,
-          coalesce(l.total, 0)::text as expected,
-          coalesce(p.total, 0)::text as actual
-        from ledger l
-        full outer join projection p
-          on p.variant_id = l.variant_id and p.warehouse_id = l.warehouse_id
-        where coalesce(l.total, 0) <> coalesce(p.total, 0)
-        order by 1, 2
-      `;
-      for (const row of warehouseRows) {
-        drift.push({
-          kind: "WAREHOUSE_ON_HAND",
-          variantId: row.variant_id,
-          warehouseId: row.warehouse_id,
-          expected: formatQuantity(q(row.expected)),
-          actual: formatQuantity(q(row.actual)),
-        });
-      }
-    }
+    const drift = await evaluatePoolsAndWarehouses(sql, page);
 
     const last = page.at(-1);
     return {
