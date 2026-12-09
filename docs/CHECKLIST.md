@@ -63,8 +63,12 @@ Status: `[ ]` pending, `[~]` in progress, `[x]` done, `[!]` blocked.
 - [ ] Commit Phase 4.
 
 ## Phase 5 - Availability & Reservations
-- [ ] Availability endpoint (on_hand/reserved/available/mode/as_of).
-- [ ] Reservation create/fulfill/cancel/expire with lazy expiry.
+- [x] Availability endpoint (`GET /api/v1/stores/{storeId}/availability`: `onHand`/`reserved`/`available`/`trackingMode`/`asOf`).
+- [x] Reservation create/list/get/fulfill/cancel with all-or-nothing create, partial fulfillment, and idempotent order/fulfillment references.
+- [x] Shared lazy expiry + `expiries` tick sweeper (`SYSTEM` audit, `EXPIRED` reservation events).
+- [x] Domain error codes: `PRODUCT_NOT_AVAILABLE_IN_STORE`, `RESERVATION_NOT_ACTIVE`, `RESERVATION_EXPIRED`, `FULFILLMENT_EXCEEDS_RESERVED`.
+- [x] Extend OpenAPI generation and regenerate `openapi.json`.
+- [x] Unit + integration tests (availability, create/replay/concurrency, central/warehouse fulfillment, cancel, lazy expiry, sweeper, zero reconciliation drift).
 
 ## Phase 6 - Auth/Credentials
 - [ ] Integration client/credential management, rotation, scopes.

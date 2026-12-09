@@ -44,6 +44,13 @@ export const reservations = pgTable(
   (t) => [
     uniqueIndex("reservations_store_order_unique").on(t.storeId, t.externalOrderId),
     index("reservations_expiry_idx").on(t.expiresAt),
+    // Lazy expiry and the sweeper scan only open reservations that can expire.
+    index("reservations_open_expiry_idx")
+      .on(t.expiresAt)
+      .where(
+        sql`${t.status} IN ('ACTIVE','PARTIALLY_FULFILLED') AND ${t.expiresAt} IS NOT NULL`,
+      ),
+    index("reservations_store_created_idx").on(t.storeId, t.createdAt, t.id),
     check(
       "reservations_manual_has_no_expiry",
       sql`${t.policyType} <> 'MANUAL' OR ${t.expiresAt} IS NULL`,
@@ -78,6 +85,9 @@ export const reservationItems = pgTable(
   },
   (t) => [
     index("reservation_items_reservation_idx").on(t.reservationId),
+    // One line per variant per reservation; also serves variant -> reservation lookups.
+    uniqueIndex("reservation_items_reservation_variant_unique").on(t.reservationId, t.variantId),
+    index("reservation_items_variant_idx").on(t.variantId),
     check("reservation_items_requested_positive", sql`${t.requestedQuantity} > 0`),
     check(
       "reservation_items_quantities_nonnegative",
@@ -133,7 +143,10 @@ export const reservationFulfillments = pgTable(
     actorId: text("actor_id"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("reservation_fulfillments_store_ref_unique").on(t.storeId, t.externalReference)],
+  (t) => [
+    uniqueIndex("reservation_fulfillments_store_ref_unique").on(t.storeId, t.externalReference),
+    index("reservation_fulfillments_reservation_idx").on(t.reservationId),
+  ],
 );
 
 export const reservationFulfillmentItems = pgTable(
@@ -153,7 +166,10 @@ export const reservationFulfillmentItems = pgTable(
     quantity: numeric("quantity", { precision: 18, scale: 3 }).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [check("reservation_fulfillment_items_positive", sql`${t.quantity} > 0`)],
+  (t) => [
+    check("reservation_fulfillment_items_positive", sql`${t.quantity} > 0`),
+    index("reservation_fulfillment_items_fulfillment_idx").on(t.fulfillmentId),
+  ],
 );
 
 export const stockReturns = pgTable(

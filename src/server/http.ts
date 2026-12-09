@@ -103,6 +103,42 @@ export async function readJsonBody<T>(
   return result.data;
 }
 
+/**
+ * Parse an optional JSON request body against a Zod schema; an empty body is
+ * validated as `{}`.
+ */
+export async function readOptionalJsonBody<T>(
+  request: Request,
+  schema: z.ZodType<T>,
+): Promise<T> {
+  const raw = await request.text();
+  let parsed: unknown = {};
+  if (raw.trim().length > 0) {
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new AppError(
+        400,
+        ProblemCode.BAD_REQUEST,
+        "Invalid request body",
+        "Body must be valid JSON.",
+      );
+    }
+  }
+
+  const result = schema.safeParse(parsed);
+  if (!result.success) {
+    throw new AppError(
+      400,
+      ProblemCode.VALIDATION_FAILED,
+      "Invalid request body",
+      "Body does not match the endpoint contract.",
+      result.error.issues,
+    );
+  }
+  return result.data;
+}
+
 /** Parse query parameters against a Zod schema, mapping failures to 400. */
 export function readQuery<T>(request: Request, schema: z.ZodType<T>): T {
   const raw: Record<string, string> = {};

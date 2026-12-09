@@ -1,4 +1,4 @@
-﻿# Invexa Architecture (Phase 4)
+﻿# Invexa Architecture (Phase 5)
 
 ## Runtime / Deployment
 - **App**: Next.js 16.5.1 (App Router) on Vercel Hobby. Node 22 LTS in CI; local dev on Node 20+.
@@ -32,6 +32,11 @@ src/
       stock.ts            # pool/warehouse locking, operator movements, tracking-mode switch
       transfers.ts        # warehouse-to-warehouse transfers (paired movements)
       reconciliation.ts   # read-only ledger vs projection drift report
+    reservations/
+      schemas.ts          # Zod contracts for availability, reservations, fulfillment, cancel
+      expiry.ts           # shared lazy-expiry and tick-sweeper transition logic
+      availability.ts     # store availability batch snapshot (with lazy expiry)
+      reservations.ts     # reservation create, list/get, fulfill, cancel services
   server/
     db.ts                 # postgres.js + drizzle
     db-errors.ts          # SQLSTATE mapping -> stable API errors
@@ -64,6 +69,7 @@ Dependency direction: `app -> modules -> server/lib`. Domain services do not imp
 - **No negative stock**: DB CHECKs + locked transactional updates.
 - **Ledger addressing**: a movement with `warehouse_id` NULL changed the CENTRAL pool on-hand; a movement with `warehouse_id` set changed that `warehouse_stock` row. Projections are therefore recomputable from `stock_movements` alone.
 - **Lock order**: `stock_pools` row `FOR UPDATE` (created lazily at zero), then warehouse rows `FOR SHARE` and `warehouse_stock` rows `FOR UPDATE` in ascending warehouse id. Holding the warehouse `FOR SHARE` blocks a concurrent archive, which takes `FOR UPDATE`.
+- **Reservation lock order**: existing-reservation mutations (`fulfill`, `cancel`, `expire`) lock `reservations` `FOR UPDATE` first, then `stock_pools` `FOR UPDATE` in ascending variant id, then `warehouses` `FOR SHARE` and `warehouse_stock` `FOR UPDATE`. Reservation creation runs lazy expiry in separate transactions before locking `stores` (`FOR SHARE`), `store_settings` (`FOR SHARE`), and `stock_pools` (`FOR UPDATE` in ascending variant id).
 
 ## Idempotency / Concurrency
 - Idempotency table keyed by `(integration_credential_id, idempotency_key)` stores request hash, status, response snapshot, timestamps (24h retention).

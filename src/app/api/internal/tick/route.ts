@@ -1,5 +1,6 @@
 ﻿import { z } from "zod";
 import { reconcileInventory } from "@/modules/inventory/reconciliation";
+import { sweepExpiredReservations } from "@/modules/reservations/expiry";
 import { getSql } from "@/server/db";
 import { getEnv } from "@/server/env";
 import { getRequestId, problemResponse, ProblemCode } from "@/server/errors";
@@ -77,7 +78,19 @@ async function runCategory(category: Category): Promise<TickResult> {
       }
       return { processed, failed: driftCount, deadLettered: 0, remaining: cursor ? 1 : 0 };
     }
-    case "expiries":
+    case "expiries": {
+      const env = getEnv();
+      const result = await sweepExpiredReservations({
+        limit: 50,
+        deadlineMs: Date.now() + env.TICK_MAX_DURATION_MS / 2,
+      });
+      return {
+        processed: result.processed,
+        failed: result.failed,
+        deadLettered: 0,
+        remaining: result.remaining,
+      };
+    }
     case "outbox":
       return { processed: 0, failed: 0, deadLettered: 0, remaining: 0 };
     default: {

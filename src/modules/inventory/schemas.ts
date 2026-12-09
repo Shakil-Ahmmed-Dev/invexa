@@ -35,7 +35,7 @@ const signedQuantityField = z
     /^-?\d{1,15}(?:\.\d{1,3})?$/,
     "Use a decimal string with at most 15 integer and 3 fractional digits.",
   );
-const positiveQuantityField = z
+export const positiveQuantityField = z
   .string()
   .trim()
   .regex(

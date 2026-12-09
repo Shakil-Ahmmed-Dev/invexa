@@ -71,6 +71,17 @@ import {
   WarehouseTransferListQuery,
   WarehouseTransferPage,
 } from "@/modules/inventory/schemas";
+import {
+  AvailabilityQuery,
+  AvailabilityResponse,
+  FulfillmentResult,
+  ReservationCancel,
+  ReservationCreate,
+  ReservationDto,
+  ReservationFulfill,
+  ReservationListQuery,
+  ReservationPage,
+} from "@/modules/reservations/schemas";
 
 /**
  * Generates `openapi.json` from the Zod schemas that also validate requests and
@@ -702,6 +713,81 @@ const document = createDocument({
         requestParams: { query: ReconciliationQuery },
         responses: {
           "200": { description: "Report", content: json(ReconciliationReport) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}/availability": {
+      get: {
+        summary: "Get store availability for a batch of variants",
+        requestParams: {
+          path: idPath("storeId"),
+          query: AvailabilityQuery,
+        },
+        responses: {
+          "200": { description: "Availability", content: json(AvailabilityResponse) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}/reservations": {
+      get: {
+        summary: "List reservations for a store",
+        requestParams: {
+          path: idPath("storeId"),
+          query: ReservationListQuery,
+        },
+        responses: {
+          "200": { description: "Cursor page", content: json(ReservationPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create an order-bound reservation (idempotent by externalOrderId)",
+        requestParams: { path: idPath("storeId") },
+        requestBody: { required: true, content: json(ReservationCreate) },
+        responses: {
+          "200": { description: "Idempotent replay", content: json(ReservationDto) },
+          "201": { description: "Created", content: json(ReservationDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}/reservations/{reservationId}": {
+      get: {
+        summary: "Get a reservation by id",
+        requestParams: {
+          path: z.object({ storeId: z.uuid(), reservationId: z.uuid() }),
+        },
+        responses: {
+          "200": { description: "Reservation", content: json(ReservationDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}/reservations/{reservationId}/fulfill": {
+      post: {
+        summary: "Partially or fully fulfill a reservation",
+        requestParams: {
+          path: z.object({ storeId: z.uuid(), reservationId: z.uuid() }),
+        },
+        requestBody: { required: true, content: json(ReservationFulfill) },
+        responses: {
+          "200": { description: "Idempotent replay", content: json(FulfillmentResult) },
+          "201": { description: "Fulfilled", content: json(FulfillmentResult) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}/reservations/{reservationId}/cancel": {
+      post: {
+        summary: "Cancel an open reservation and release remaining stock",
+        requestParams: {
+          path: z.object({ storeId: z.uuid(), reservationId: z.uuid() }),
+        },
+        requestBody: { required: false, content: json(ReservationCancel) },
+        responses: {
+          "200": { description: "Cancelled", content: json(ReservationDto) },
           ...commonErrors,
         },
       },

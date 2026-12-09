@@ -5,7 +5,12 @@ import type { Executor } from "./db";
 export interface Actor {
   userId: string;
   requestId?: string;
+  /** Defaults to USER. SYSTEM marks automated transitions such as expiry. */
+  actorType?: "USER" | "SYSTEM";
 }
+
+/** Actor for automated work (lazy expiry, the tick sweeper). */
+export const SYSTEM_ACTOR: Actor = { userId: "system", actorType: "SYSTEM" };
 
 /**
  * Append an audit row. Call inside the same transaction as the mutation so the
@@ -24,7 +29,7 @@ export async function recordAudit(
   },
 ): Promise<void> {
   await executor.insert(auditLog).values({
-    actorType: "USER",
+    actorType: actor.actorType ?? "USER",
     actorId: actor.userId,
     action: entry.action,
     entityType: entry.entityType,
