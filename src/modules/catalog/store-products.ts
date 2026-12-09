@@ -7,7 +7,7 @@ import {
   storeSettings,
 } from "@/db/schema";
 import { mapWriteError } from "@/server/db-errors";
-import { getDb } from "@/server/db";
+import { getDb, type Executor } from "@/server/db";
 import { AppError, ProblemCode } from "@/server/errors";
 import {
   currencyExponent,
@@ -28,12 +28,21 @@ type StoreProductDtoShape = z.infer<typeof StoreProductDto>;
 
 const MAX_BIGINT = 9_223_372_036_854_775_807n;
 
-async function getStoreCurrency(storeId: string): Promise<string> {
-  const [row] = await getDb()
+/**
+ * Read the store currency. With `lock`, the settings row is held `FOR SHARE`
+ * so a concurrent currency change (which takes `FOR UPDATE`) waits until this
+ * price write commits, and then sees the new price in its repricing check.
+ */
+async function getStoreCurrency(
+  storeId: string,
+  options: { executor?: Executor; lock?: boolean } = {},
+): Promise<string> {
+  const query = (options.executor ?? getDb())
     .select({ currencyCode: storeSettings.currencyCode })
     .from(storeSettings)
     .where(eq(storeSettings.storeId, storeId))
     .limit(1);
+  const [row] = options.lock ? await query.for("share") : await query;
   if (!row) {
     throw new AppError(
       409,
@@ -214,10 +223,28 @@ export async function upsertStoreProduct(
   variantId: string,
   input: StoreProductPatch,
 ): Promise<StoreProductDtoShape> {
-  const currency = await getStoreCurrency(storeId);
+  try {
+    return await getDb().transaction((tx) =>
+      upsertStoreProductInTx(tx, storeId, variantId, input),
+    );
+  } catch (error) {
+    if (error instanceof AppError) throw error;
+    mapWriteError(error, {
+      conflictDetail: "A store product override already exists for this variant.",
+    });
+  }
+}
+
+async function upsertStoreProductInTx(
+  tx: Executor,
+  storeId: string,
+  variantId: string,
+  input: StoreProductPatch,
+): Promise<StoreProductDtoShape> {
+  const currency = await getStoreCurrency(storeId, { executor: tx, lock: true });
   const { variant, product } = await getVariantWithProduct(variantId);
 
-  const [existing] = await getDb()
+  const [existing] = await tx
     .select()
     .from(storeProducts)
     .where(
@@ -267,26 +294,20 @@ export async function upsertStoreProduct(
     imageUrl: values.imageUrl,
   };
 
-  try {
-    const [row] = await getDb()
-      .insert(storeProducts)
-      .values({ ...values, updatedAt: now })
-      .onConflictDoUpdate({
-        target: [storeProducts.storeId, storeProducts.variantId],
-        set: { ...updatable, updatedAt: now },
-      })
-      .returning();
+  const [row] = await tx
+    .insert(storeProducts)
+    .values({ ...values, updatedAt: now })
+    .onConflictDoUpdate({
+      target: [storeProducts.storeId, storeProducts.variantId],
+      set: { ...updatable, updatedAt: now },
+    })
+    .returning();
 
-    return toStoreProductDto({
-      storeId,
-      override: row ?? null,
-      variant,
-      product,
-      currency,
-    });
-  } catch (error) {
-    mapWriteError(error, {
-      conflictDetail: "A store product override already exists for this variant.",
-    });
-  }
+  return toStoreProductDto({
+    storeId,
+    override: row ?? null,
+    variant,
+    product,
+    currency,
+  });
 }

@@ -4,7 +4,11 @@ import * as schema from "@/db/schema";
 import { getEnv } from "./env";
 
 type SqlClient = ReturnType<typeof postgres>;
-type Database = ReturnType<typeof drizzle<typeof schema>>;
+export type Database = ReturnType<typeof drizzle<typeof schema>>;
+/** Transaction handle passed to `getDb().transaction(async (tx) => ...)`. */
+export type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
+/** Anything that can run queries: the pooled database or an open transaction. */
+export type Executor = Database | Transaction;
 
 let client: SqlClient | undefined;
 let database: Database | undefined;

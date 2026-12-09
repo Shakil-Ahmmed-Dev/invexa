@@ -38,8 +38,18 @@ Status: `[ ]` pending, `[~]` in progress, `[x]` done, `[!]` blocked.
 - [x] Run typecheck, lint, unit, integration, build; commit Phase 2.
 
 ## Phase 3 - Stores/Warehouses/Access
-- [ ] Store, store settings, warehouse, store_warehouse_access management.
-- [ ] RBAC and scoped authorization enforcement.
+- [x] Store lifecycle (create with settings, update, archive/unarchive) services + APIs.
+- [x] Store settings management (HYBRID rejected, currency change blocked while priced, IANA tz, ISO 4217).
+- [x] Warehouse lifecycle (create, update, archive guarded by on-hand stock, revokes grants).
+- [x] store_warehouse_access grant/update/soft-revoke, single default, priority ordering, `assertStoreWarehouseAccess`.
+- [x] Store membership (`user_store_access`) management.
+- [x] RBAC: OWNER/ADMIN platform administration; scoped store reads; members list for STORE_MANAGER+.
+- [x] Transactional audit log for all administrative mutations.
+- [x] Domain error codes: STORE_REPRICING_REQUIRED, RESERVATION_POLICY_UNSUPPORTED, WAREHOUSE_ARCHIVED, WAREHOUSE_IN_USE, WAREHOUSE_ACCESS_DENIED.
+- [x] Extend OpenAPI generation and regenerate `openapi.json`.
+- [x] Unit + integration tests (stores, settings, warehouses, grants, members, audit).
+- [x] Run typecheck, lint, unit, integration, build.
+- [x] Commit Phase 3 on `phase/3-stores-access`.
 
 ## Phase 4 - Inventory Ledger/Balances
 - [ ] Stock pools, warehouse stock, movements, transfers.

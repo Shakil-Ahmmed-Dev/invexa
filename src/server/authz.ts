@@ -84,18 +84,29 @@ export function isGlobalAdmin(user: SessionUser): boolean {
   return user.role === "OWNER" || user.role === "ADMIN";
 }
 
-/** Global catalog writes are restricted to OWNER/ADMIN. */
-export async function requireCatalogAdmin(request: Request): Promise<SessionUser> {
+/**
+ * Platform administration (stores, warehouses, store membership, global
+ * catalog writes) is restricted to global OWNER/ADMIN.
+ */
+export async function requireGlobalAdmin(
+  request: Request,
+  purpose = "perform this action",
+): Promise<SessionUser> {
   const user = await requireUser(request);
   if (!isGlobalAdmin(user)) {
     throw new AppError(
       403,
       ProblemCode.FORBIDDEN,
       "Forbidden",
-      "OWNER or ADMIN role is required to modify the global catalog.",
+      `OWNER or ADMIN role is required to ${purpose}.`,
     );
   }
   return user;
+}
+
+/** Global catalog writes are restricted to OWNER/ADMIN. */
+export async function requireCatalogAdmin(request: Request): Promise<SessionUser> {
+  return requireGlobalAdmin(request, "modify the global catalog");
 }
 
 /**
@@ -167,7 +178,7 @@ export async function authorizeStore(
         403,
         ProblemCode.FORBIDDEN,
         "Forbidden",
-        "STORE_MANAGER or higher is required to modify store products.",
+        "STORE_MANAGER or higher is required to modify this store.",
       );
     }
   }

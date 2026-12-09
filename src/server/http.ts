@@ -124,6 +124,22 @@ export function readQuery<T>(request: Request, schema: z.ZodType<T>): T {
   return result.data;
 }
 
+const UserIdSchema = z.string().min(1).max(255);
+
+/** Validate a Better Auth user id path parameter (opaque string, not a UUID). */
+export function readUserIdParam(value: string): string {
+  const result = UserIdSchema.safeParse(value);
+  if (!result.success) {
+    throw new AppError(
+      404,
+      ProblemCode.NOT_FOUND,
+      "Not found",
+      `No user exists with id "${value}".`,
+    );
+  }
+  return result.data;
+}
+
 const UuidSchema = z.uuid();
 
 /** Validate a UUID path parameter. Invalid ids are reported as 404. */

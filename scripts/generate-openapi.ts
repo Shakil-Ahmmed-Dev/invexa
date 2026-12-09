@@ -36,6 +36,27 @@ import {
   VariantPage,
   VariantUpdate,
 } from "@/modules/catalog/schemas";
+import {
+  StoreCreate,
+  StoreDetail,
+  StoreListQuery,
+  StoreMemberDto,
+  StoreMemberList,
+  StoreMemberUpsert,
+  StorePage,
+  StoreSettingsDto,
+  StoreSettingsUpdate,
+  StoreUpdate,
+  StoreWarehouseDto,
+  StoreWarehouseGrant,
+  StoreWarehouseList,
+  StoreWarehouseListQuery,
+  WarehouseCreate,
+  WarehouseDto,
+  WarehouseListQuery,
+  WarehousePage,
+  WarehouseUpdate,
+} from "@/modules/stores/schemas";
 
 /**
  * Generates `openapi.json` from the Zod schemas that also validate requests and
@@ -132,7 +153,7 @@ const document = createDocument({
     title: "Invexa API",
     version: "1.0.0",
     description:
-      "Centralized inventory platform API. Catalog endpoints require a session; catalog writes require OWNER/ADMIN.",
+      "Centralized inventory platform API. All endpoints require a session; catalog writes and platform administration (stores, settings, warehouses, access) require OWNER/ADMIN.",
   },
   security: [{ sessionCookie: [] }],
   components: {
@@ -392,6 +413,168 @@ const document = createDocument({
         },
         responses: {
           "204": { description: "Deleted" },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores": {
+      get: {
+        summary: "List stores visible to the caller",
+        requestParams: { query: StoreListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(StorePage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create a store with its settings",
+        requestBody: { required: true, content: json(StoreCreate) },
+        responses: {
+          "201": { description: "Created", content: json(StoreDetail) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}": {
+      get: {
+        summary: "Get a store with its settings",
+        requestParams: { path: idPath("storeId") },
+        responses: {
+          "200": { description: "Store", content: json(StoreDetail) },
+          ...commonErrors,
+        },
+      },
+      patch: {
+        summary: "Update, archive or unarchive a store",
+        requestParams: { path: idPath("storeId") },
+        requestBody: { required: true, content: json(StoreUpdate) },
+        responses: {
+          "200": { description: "Updated", content: json(StoreDetail) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}/settings": {
+      get: {
+        summary: "Get store settings",
+        requestParams: { path: idPath("storeId") },
+        responses: {
+          "200": { description: "Settings", content: json(StoreSettingsDto) },
+          ...commonErrors,
+        },
+      },
+      patch: {
+        summary: "Update (or create) store settings",
+        requestParams: { path: idPath("storeId") },
+        requestBody: { required: true, content: json(StoreSettingsUpdate) },
+        responses: {
+          "200": { description: "Updated", content: json(StoreSettingsDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}/warehouses": {
+      get: {
+        summary: "List warehouses the store may use",
+        requestParams: {
+          path: idPath("storeId"),
+          query: StoreWarehouseListQuery,
+        },
+        responses: {
+          "200": { description: "Grants", content: json(StoreWarehouseList) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}/warehouses/{warehouseId}": {
+      put: {
+        summary: "Grant or update store access to a warehouse",
+        requestParams: {
+          path: z.object({ storeId: z.uuid(), warehouseId: z.uuid() }),
+        },
+        requestBody: { required: true, content: json(StoreWarehouseGrant) },
+        responses: {
+          "200": { description: "Grant", content: json(StoreWarehouseDto) },
+          ...commonErrors,
+        },
+      },
+      delete: {
+        summary: "Revoke store access to a warehouse",
+        requestParams: {
+          path: z.object({ storeId: z.uuid(), warehouseId: z.uuid() }),
+        },
+        responses: {
+          "204": { description: "Revoked" },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}/members": {
+      get: {
+        summary: "List store-scoped members",
+        requestParams: { path: idPath("storeId") },
+        responses: {
+          "200": { description: "Members", content: json(StoreMemberList) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/stores/{storeId}/members/{userId}": {
+      put: {
+        summary: "Grant or change a user's store role",
+        requestParams: {
+          path: z.object({ storeId: z.uuid(), userId: z.string().min(1) }),
+        },
+        requestBody: { required: true, content: json(StoreMemberUpsert) },
+        responses: {
+          "200": { description: "Member", content: json(StoreMemberDto) },
+          ...commonErrors,
+        },
+      },
+      delete: {
+        summary: "Remove a user's store access",
+        requestParams: {
+          path: z.object({ storeId: z.uuid(), userId: z.string().min(1) }),
+        },
+        responses: {
+          "204": { description: "Removed" },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/warehouses": {
+      get: {
+        summary: "List all warehouses",
+        requestParams: { query: WarehouseListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(WarehousePage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create a warehouse",
+        requestBody: { required: true, content: json(WarehouseCreate) },
+        responses: {
+          "201": { description: "Created", content: json(WarehouseDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/warehouses/{warehouseId}": {
+      get: {
+        summary: "Get a warehouse",
+        requestParams: { path: idPath("warehouseId") },
+        responses: {
+          "200": { description: "Warehouse", content: json(WarehouseDto) },
+          ...commonErrors,
+        },
+      },
+      patch: {
+        summary: "Update, archive or unarchive a warehouse",
+        requestParams: { path: idPath("warehouseId") },
+        requestBody: { required: true, content: json(WarehouseUpdate) },
+        responses: {
+          "200": { description: "Updated", content: json(WarehouseDto) },
           ...commonErrors,
         },
       },

@@ -57,6 +57,13 @@ This Phase 1 deliverable establishes the verified repository baseline, architect
 - Cursor pagination, stable problem codes, generated OpenAPI for every catalog endpoint.
 - Integration tests for catalog, store overrides, pricing precision, pagination, and authorization.
 
+## Phase 3 Scope
+- Store lifecycle (create with settings, rename, archive/unarchive) and store settings management.
+- Warehouse lifecycle (create, update, archive guarded by on-hand stock).
+- Store-warehouse grants with priority, a single default, soft revoke, and a fulfillment access check.
+- Store membership (`user_store_access`) management; scoped RBAC for reads; OWNER/ADMIN for platform administration.
+- Transactional audit log entries for every administrative mutation.
+
 ## Risks
 - Better Auth + Next 16.5.1 + Drizzle/Postgres compatibility must be verified before coding around assumptions.
 - Vercel Hobby limits cron/background processing; correctness uses lazy expiry and transactional outbox.

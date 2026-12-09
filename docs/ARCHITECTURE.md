@@ -1,4 +1,4 @@
-﻿# Invexa Architecture (Phase 2)
+﻿# Invexa Architecture (Phase 3)
 
 ## Runtime / Deployment
 - **App**: Next.js 16.5.1 (App Router) on Vercel Hobby. Node 22 LTS in CI; local dev on Node 20+.
@@ -22,11 +22,17 @@ src/
       products.ts         # products + variants, canonical-unit validation
       conversions.ts      # per-variant unit conversions
       store-products.ts   # store overrides + getEffectiveProduct
+    stores/
+      schemas.ts          # Zod contracts for stores/settings/warehouses/access
+      stores.ts           # store lifecycle + settings (currency-change guard)
+      warehouses.ts       # warehouses + store_warehouse_access + access check
+      members.ts          # user_store_access management
   server/
     db.ts                 # postgres.js + drizzle
     db-errors.ts          # SQLSTATE mapping -> stable API errors
     auth.ts               # Better Auth config
     authz.ts              # session user, global role, store access
+    audit.ts              # transactional audit_log writer
     pagination.ts         # opaque keyset cursor helpers
     http.ts               # route handler wrapper, body/query parsing
     env.ts                # env parsing/validation
@@ -61,6 +67,8 @@ Dependency direction: `app -> modules -> server/lib`. Domain services do not imp
 - Humans: Better Auth (email/password), DB sessions, admin-created users, owner seeded.
 - Machines: integration credential per store (`erp_clients` 1:1 store), API key hashed at rest, shown once, scoped.
 - Authorization: server-side policies; store access via `user_store_access`; warehouse fulfillment gated by `store_warehouse_access` in both modes.
+- Role matrix: OWNER/ADMIN administer the platform and see every store; STORE_MANAGER reads and writes assigned stores (store products, member list); VIEWER reads assigned stores. Scoped roles are never granted to OWNER/ADMIN users.
+- Administrative mutations lock the store (or warehouse) row `FOR UPDATE` and write `audit_log` in the same transaction.
 - Internal: `tick` uses `Authorization: Bearer $CRON_SECRET` constant-time compare.
 
 ## Error Handling
