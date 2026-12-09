@@ -124,6 +124,21 @@ import {
   AuditLogPage,
   OpsMetricsDto,
 } from "@/modules/ops/schemas";
+import {
+  ErpAdapterDescriptorDto,
+  ErpAdapterListDto,
+  ErpPreviewRequest,
+  ErpPreviewResponseDto,
+  ErpProductMappingBulkUpsert,
+  ErpProductMappingBulkUpsertResult,
+  ErpProductMappingCreate,
+  ErpProductMappingDto,
+  ErpProductMappingListQuery,
+  ErpProductMappingPage,
+  ErpProductMappingResolveRequest,
+  ErpProductMappingResolveResponse,
+  ErpProductMappingUpdate,
+} from "@/modules/erp/schemas";
 
 /**
  * Generates `openapi.json` from the Zod schemas that also validate requests and
@@ -1233,6 +1248,139 @@ const document = createDocument({
         requestParams: { query: AuditLogListQuery },
         responses: {
           "200": { description: "Cursor page", content: json(AuditLogPage) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/adapters": {
+      get: {
+        summary: "List registered ERP adapter contracts (OWNER/ADMIN)",
+        tags: ["ERP Integration"],
+        responses: {
+          "200": { description: "Registered ERP adapters", content: json(ErpAdapterListDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/adapters/{erpKey}": {
+      get: {
+        summary: "Get a registered ERP adapter contract and field mappings (OWNER/ADMIN)",
+        tags: ["ERP Integration"],
+        requestParams: { path: z.object({ erpKey: z.string().min(1) }) },
+        responses: {
+          "200": { description: "ERP adapter contract", content: json(ErpAdapterDescriptorDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/adapters/{erpKey}/preview": {
+      post: {
+        summary: "Validate and normalize a raw ERP product or order payload (OWNER/ADMIN)",
+        tags: ["ERP Integration"],
+        requestParams: { path: z.object({ erpKey: z.string().min(1) }) },
+        requestBody: { required: true, content: json(ErpPreviewRequest) },
+        responses: {
+          "200": { description: "Normalization preview", content: json(ErpPreviewResponseDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/mappings": {
+      get: {
+        summary: "List ERP product mappings for an integration client (OWNER/ADMIN)",
+        tags: ["ERP Integration"],
+        requestParams: {
+          path: idPath("clientId"),
+          query: ErpProductMappingListQuery,
+        },
+        responses: {
+          "200": { description: "Cursor page", content: json(ErpProductMappingPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create an ERP product mapping for an integration client (OWNER/ADMIN)",
+        tags: ["ERP Integration"],
+        requestParams: { path: idPath("clientId") },
+        requestBody: { required: true, content: json(ErpProductMappingCreate) },
+        responses: {
+          "201": { description: "Created", content: json(ErpProductMappingDto) },
+          ...commonErrors,
+        },
+      },
+      put: {
+        summary: "Bulk upsert ERP product mappings for an integration client (OWNER/ADMIN)",
+        tags: ["ERP Integration"],
+        requestParams: { path: idPath("clientId") },
+        requestBody: { required: true, content: json(ErpProductMappingBulkUpsert) },
+        responses: {
+          "200": {
+            description: "Bulk upsert summary",
+            content: json(ErpProductMappingBulkUpsertResult),
+          },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/mappings/{mappingId}": {
+      get: {
+        summary: "Get an ERP product mapping by id (OWNER/ADMIN)",
+        tags: ["ERP Integration"],
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), mappingId: z.uuid() }),
+        },
+        responses: {
+          "200": { description: "Product mapping", content: json(ErpProductMappingDto) },
+          ...commonErrors,
+        },
+      },
+      patch: {
+        summary: "Update an ERP product mapping (OWNER/ADMIN)",
+        tags: ["ERP Integration"],
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), mappingId: z.uuid() }),
+        },
+        requestBody: { required: true, content: json(ErpProductMappingUpdate) },
+        responses: {
+          "200": { description: "Updated", content: json(ErpProductMappingDto) },
+          ...commonErrors,
+        },
+      },
+      delete: {
+        summary: "Archive an ERP product mapping (OWNER/ADMIN)",
+        tags: ["ERP Integration"],
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), mappingId: z.uuid() }),
+        },
+        responses: {
+          "204": { description: "Archived" },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integration/mappings": {
+      get: {
+        summary: "List ERP product mappings for the authenticated integration client",
+        tags: ["ERP Integration"],
+        security: integrationSecurity,
+        requestParams: { query: ErpProductMappingListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(ErpProductMappingPage) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integration/mappings/resolve": {
+      post: {
+        summary: "Resolve external ERP product IDs to active Invexa variant mappings",
+        tags: ["ERP Integration"],
+        security: integrationSecurity,
+        requestBody: { required: true, content: json(ErpProductMappingResolveRequest) },
+        responses: {
+          "200": {
+            description: "Resolved mappings and unmapped IDs",
+            content: json(ErpProductMappingResolveResponse),
+          },
           ...commonErrors,
         },
       },

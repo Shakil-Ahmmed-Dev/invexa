@@ -93,16 +93,17 @@ Status: `[ ]` pending, `[~]` in progress, `[x]` done, `[!]` blocked.
 - [x] Comprehensive `docs/OPERATIONS.md` (env table, observability, alert runbooks, Neon/pg_dump backup & restore, secret rotation, scaling path).
 - [x] Unit + integration tests for logging redaction, alerts, rate-limit env overrides, ops metrics, audit logs, health, and cron tick.
 
-## Phase 9 - ERP Integration (BLOCKED: schema dumps required)
-- [ ] Obtain Grahok/Pushtidhara schema dumps/samples.
-- [ ] Define adapter contracts and field mappings.
+## Phase 9 - ERP Integration
+- [x] Inspect Grahok (`grahok-database-next/models`) and Pushtidhara (`pustidhara/models`) Mongoose schemas & constants.
+- [x] Define `ErpAdapter` contract, field mappings, and concrete `grahok` / `pustidhara` (`pushtidhara` alias) adapters + payload preview APIs.
+- [x] Implement `erp_product_mappings` admin CRUD/bulk-upsert APIs, `catalog:read` machine lookup/resolve APIs, and `audit_log` entries.
+- [x] Add `ERP_ADAPTER_NOT_FOUND` / `EXTERNAL_PRODUCT_UNMAPPED` problem codes, regenerate `openapi.json`, and add unit + integration tests.
 
-## Phase 10 - Migration/Import (BLOCKED: Phase 9)
+## Phase 10 - Migration/Import (Ready — unblocked by Phase 9)
 - [ ] Dry-run import, mapping, opening stock, reconciliation reports.
 
 ## Blockers / Prerequisites
-- [!] Real Grahok/Pushtidhara schema dumps required before Phase 9/10.
-- [!] HYBRID reservation policy semantics undefined until real order lifecycle statuses known.
+- [!] HYBRID reservation policy semantics remain deferred unless real order lifecycle conditions require mid-fulfillment partial-expiry rules.
 - [!] Vercel Hobby cron limits mean lazy expiry is mandatory; sweeper is backstop.
 - [!] Private free GitHub repo may not enforce required status checks.
 - [!] No GitHub remote configured in local repo yet (Phase 1 task).

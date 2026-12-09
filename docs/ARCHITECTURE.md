@@ -1,4 +1,4 @@
-﻿# Invexa Architecture (Phase 8)
+﻿# Invexa Architecture (Phase 9)
 
 ## Runtime / Deployment
 - **App**: Next.js 16.5.1 (App Router) on Vercel Hobby. Node 22 LTS in CI; local dev on Node 20+.
@@ -42,6 +42,15 @@ src/
       keys.ts             # API key generation, prefix parsing, SHA-256 constant-time verify
       clients.ts          # 1:1 store integration client lifecycle & audit
       credentials.ts      # credential issue, rotation with grace window, revoke, auth
+    erp/
+      schemas.ts          # Zod contracts for ERP adapters, normalization preview, product mappings
+      mappings.ts         # erp_product_mappings CRUD, bulk upsert, external-ID resolution & audit
+      adapters/
+        types.ts          # ErpAdapter contract interface
+        mongo-erp.ts      # Shared Mongoose ERP adapter (Grahok/Pushtidhara schemas & normalizers)
+        grahok.ts         # Grahok adapter registration
+        pustidhara.ts     # Pushtidhara adapter registration (with pushtidhara alias)
+        registry.ts       # Adapter registry & payload normalization preview
     returns/
       schemas.ts          # Zod contracts for stock returns (RESTOCK / WRITE_OFF)
       returns.ts          # return recording, restock movements, list/get

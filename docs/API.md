@@ -253,6 +253,37 @@ Restricted to global `OWNER` or `ADMIN`. All responses include `Cache-Control: n
 | GET | `/api/v1/ops/metrics` | OWNER/ADMIN | Read-only operational metrics snapshot (`database`, `outbox`, `reservations`, `inventory`, `integrations`) and threshold-evaluated `status`/`alerts`. |
 | GET | `/api/v1/ops/audit-logs` | OWNER/ADMIN | Cursor page over append-only `audit_log`; filters `actorType`, `actorId`, `action`, `entityType`, `entityId`, `requestId`. |
 
+## Phase 9 ERP Integration Endpoints
+### Adapter Contracts & Payload Normalization (Admin)
+Restricted to global `OWNER` or `ADMIN`.
+
+| Method | Path | Role | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/v1/integrations/adapters` | OWNER/ADMIN | Lists registered ERP adapters (`grahok`, `pustidhara` with `pushtidhara` alias), field mappings, order status map, shipping methods, and entry sources. |
+| GET | `/api/v1/integrations/adapters/{erpKey}` | OWNER/ADMIN | Returns adapter contract and field mapping rules; unknown keys return `404 ERP_ADAPTER_NOT_FOUND`. |
+| POST | `/api/v1/integrations/adapters/{erpKey}/preview` | OWNER/ADMIN | Validates and normalizes a raw ERP `product` or `order` payload using Decimal/BDT minor-unit rules. |
+
+### Product Mappings (Admin)
+| Method | Path | Role | Notes |
+| --- | --- | --- | --- |
+| GET | `/api/v1/integrations/clients/{clientId}/mappings` | OWNER/ADMIN | Cursor page of `erp_product_mappings` for client; filters `status`, `variantId`, `externalProductId`. |
+| POST | `/api/v1/integrations/clients/{clientId}/mappings` | OWNER/ADMIN | Create single mapping (`201`). Enforces unique `(clientId, externalProductId)` (`409 CONFLICT`) and active/non-archived client (`409 INTEGRATION_CLIENT_ARCHIVED`). |
+| PUT | `/api/v1/integrations/clients/{clientId}/mappings` | OWNER/ADMIN | Bulk upsert up to 100 mappings atomically; returns `{ created, updated, data }`. |
+| GET | `/api/v1/integrations/clients/{clientId}/mappings/{mappingId}` | OWNER/ADMIN | Get mapping detail (`404` if missing or belongs to another client). |
+| PATCH | `/api/v1/integrations/clients/{clientId}/mappings/{mappingId}` | OWNER/ADMIN | Update `variantId`, `externalSku`, `barcode`, `mappingSource`, or `status`. |
+| DELETE | `/api/v1/integrations/clients/{clientId}/mappings/{mappingId}` | OWNER/ADMIN | Soft-archives mapping (`status: "ARCHIVED"`, `204`). |
+
+### Product Mapping Runtime Lookup (Integration)
+| Method | Path | Scope | Rate Limit Bucket | Notes |
+| --- | --- | --- | --- | --- |
+| GET | `/api/v1/integration/mappings` | `catalog:read` | `integration_general` | Cursor page of product mappings for the credential's client. |
+| POST | `/api/v1/integration/mappings/resolve` | `catalog:read` | `integration_general` | Resolves up to 100 `externalProductIds` to `ACTIVE` mappings (`{ data, unmappedExternalProductIds }`). |
+
+ERP adapter & mapping rules (D-025):
+- Grahok and Pushtidhara (`pustidhara` canonical, `pushtidhara` alias) share the MongoDB/Mongoose model (`Product`, `CustomerEntry`, `VendorEntry`) with BDT default currency and MongoDB `_id` as `externalProductId` (supporting string, `{ $oid }`, or populated `{ _id }`).
+- Order status lifecycle mapping: `Pending` / `On Hold` / `Confirmed` -> `RESERVE`; `Shipped` / `Delivered` -> `FULFILL`; `Cancelled` -> `CANCEL`.
+- Legacy `Product.inStock < 0` emits `NEGATIVE_OPENING_STOCK` (`WARNING`) with `openingStockQuantity: null` so Phase 10 imports never fabricate negative opening stock.
+
 ## Pagination / Idempotency / Versioning
 - Cursor pagination: opaque base64url cursor over `(created_at, id)` ordered descending; `limit` defaults to 25 and is capped at 100. Malformed cursors return `400 INVALID_CURSOR`. Responses are `{ "data": [...], "nextCursor": "..." | null }`.
 - Idempotency header `Idempotency-Key` required on stock-changing integration endpoints (Phase 6+).
