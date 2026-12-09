@@ -119,6 +119,11 @@ import {
   ReturnListQuery,
   ReturnPage,
 } from "@/modules/returns/schemas";
+import {
+  AuditLogListQuery,
+  AuditLogPage,
+  OpsMetricsDto,
+} from "@/modules/ops/schemas";
 
 /**
  * Generates `openapi.json` from the Zod schemas that also validate requests and
@@ -282,8 +287,18 @@ const document = createDocument({
       },
     },
     "/api/internal/tick": {
+      get: {
+        summary: "Vercel Cron entrypoint to run bounded background work",
+        tags: ["Internal"],
+        security: [{ internalBearer: [] }],
+        responses: {
+          "200": { description: "Tick summary", content: json(TickResponse) },
+          "401": errorResponse("Invalid bearer token"),
+        },
+      },
       post: {
         summary: "Run bounded background work",
+        tags: ["Internal"],
         security: [{ internalBearer: [] }],
         requestBody: {
           required: false,
@@ -1197,6 +1212,27 @@ const document = createDocument({
         requestParams: { path: idPath("deliveryId") },
         responses: {
           "201": { description: "Replay delivery created", content: json(OutboxDeliveryDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/ops/metrics": {
+      get: {
+        summary: "Operational metrics snapshot and alert evaluation (OWNER/ADMIN)",
+        tags: ["Ops"],
+        responses: {
+          "200": { description: "Operational metrics", content: json(OpsMetricsDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/ops/audit-logs": {
+      get: {
+        summary: "List append-only audit log entries (OWNER/ADMIN)",
+        tags: ["Ops"],
+        requestParams: { query: AuditLogListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(AuditLogPage) },
           ...commonErrors,
         },
       },

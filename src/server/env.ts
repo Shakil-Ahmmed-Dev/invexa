@@ -31,6 +31,27 @@ const EnvSchema = z.object({
 
   TICK_MAX_JOBS: z.coerce.number().int().positive().max(500).default(50),
   TICK_MAX_DURATION_MS: z.coerce.number().int().positive().max(60_000).default(20_000),
+
+  RATE_LIMIT_INTEGRATION_GENERAL_PER_MIN: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(100_000)
+    .default(300),
+  RATE_LIMIT_INTEGRATION_STOCK_CHANGING_PER_MIN: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(100_000)
+    .default(60),
+  RATE_LIMIT_DASHBOARD_PER_MIN: z.coerce
+    .number()
+    .int()
+    .positive()
+    .max(100_000)
+    .default(600),
+
+  ALERT_WEBHOOK_URL: z.string().url().optional(),
 });
 
 export type Env = z.infer<typeof EnvSchema>;

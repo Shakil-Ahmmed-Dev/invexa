@@ -6,6 +6,7 @@ import {
   REQUEST_ID_HEADER,
   toProblemResponse,
 } from "./errors";
+import { logger } from "./logger";
 
 /**
  * JSON success response that always echoes the request id so clients and logs
@@ -54,13 +55,32 @@ export async function handleApi(
   request: Request,
   handler: (context: { requestId: string; instance: string }) => Promise<Response>,
 ): Promise<Response> {
+  const startedAt = Date.now();
   const requestId = getRequestId(request);
   const instance = new URL(request.url).pathname;
+  let response: Response;
   try {
-    return await handler({ requestId, instance });
+    response = await handler({ requestId, instance });
   } catch (error) {
-    return toProblemResponse(error, { requestId, instance });
+    response = toProblemResponse(error, { requestId, instance });
   }
+
+  const telemetry = {
+    requestId,
+    method: request.method,
+    path: instance,
+    status: response.status,
+    durationMs: Date.now() - startedAt,
+  };
+  if (response.status >= 500) {
+    logger.error("http.request", telemetry);
+  } else if (response.status === 429) {
+    logger.warn("http.request", telemetry);
+  } else {
+    logger.info("http.request", telemetry);
+  }
+
+  return response;
 }
 
 /** Parse a raw JSON string against a Zod schema, mapping failures to 400. */

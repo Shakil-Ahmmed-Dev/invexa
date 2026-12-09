@@ -86,7 +86,12 @@ Status: `[ ]` pending, `[~]` in progress, `[x]` done, `[!]` blocked.
 - [x] Unit + integration tests (HMAC/cursor/URL validation, returns, webhook delivery, retries/dead-letter, replay, pull feed).
 
 ## Phase 8 - Operations Hardening
-- [ ] Metrics/logging/alerting, backup/restore docs, `docs/OPERATIONS.md`.
+- [x] Env-tunable rate limits, structured logging with secret redaction, and `http.request`/`tick.completed` telemetry.
+- [x] Operational alerting helper (`emitAlert` + optional `ALERT_WEBHOOK_URL`) wired into tick failures, dead-letters, and reconciliation drift.
+- [x] Operational metrics (`GET /api/v1/ops/metrics`) and audit log query (`GET /api/v1/ops/audit-logs`) endpoints for `OWNER`/`ADMIN`.
+- [x] Vercel Cron `GET /api/internal/tick` support, `vercel.json`, `next.config.ts` security/`no-store` headers, and `openapi.json` regeneration.
+- [x] Comprehensive `docs/OPERATIONS.md` (env table, observability, alert runbooks, Neon/pg_dump backup & restore, secret rotation, scaling path).
+- [x] Unit + integration tests for logging redaction, alerts, rate-limit env overrides, ops metrics, audit logs, health, and cron tick.
 
 ## Phase 9 - ERP Integration (BLOCKED: schema dumps required)
 - [ ] Obtain Grahok/Pushtidhara schema dumps/samples.

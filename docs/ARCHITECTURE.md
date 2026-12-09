@@ -1,9 +1,9 @@
-﻿# Invexa Architecture (Phase 7)
+﻿# Invexa Architecture (Phase 8)
 
 ## Runtime / Deployment
 - **App**: Next.js 16.5.1 (App Router) on Vercel Hobby. Node 22 LTS in CI; local dev on Node 20+.
 - **DB**: PostgreSQL 18 (Neon default; vanilla Postgres/Docker also supported). Single database.
-- **Background**: no dedicated worker. Vercel Cron hits `POST /api/internal/tick` (secret-protected). Tick drains bounded batches (<=50 jobs, ~20s budget) using Postgres claims/leases. Daily Vercel cron is backstop only; correctness never depends on cron cadence.
+- **Background**: no dedicated worker. Vercel Cron (`vercel.json`) hits `GET /api/internal/tick` daily (`0 3 * * *` UTC, secret-protected), and `POST /api/internal/tick` supports targeted category runs. Tick drains bounded batches (<=50 jobs, ~20s budget) using Postgres claims/leases. Daily Vercel cron is backstop only; correctness never depends on cron cadence.
 - **Correctness rule**: lazy reservation expiry on relevant reads/writes; sweeper is best-effort.
 
 ## Module Layout
@@ -51,6 +51,10 @@ src/
       webhooks.ts         # webhook endpoint CRUD & secret rotation
       events.ts           # transactional outbox emission & commit-safe pull feed
       delivery.ts         # best-effort delivery, tick worker, backoff, dead-letter, replay
+    ops/
+      schemas.ts          # Zod contracts for operational metrics, alerts, and audit log queries
+      metrics.ts          # read-only Postgres operational metrics & alert threshold evaluation
+      audit.ts            # cursor-paginated audit_log reader
   server/
     db.ts                 # postgres.js + drizzle
     db-errors.ts          # SQLSTATE mapping -> stable API errors
@@ -58,12 +62,13 @@ src/
     authz.ts              # session user, global role, store access + dashboard rate limit
     integration-auth.ts   # API key extraction, scope checks, store derivation, rate limit
     idempotency.ts        # (credentialId, Idempotency-Key) replay/conflict middleware
-    rate-limit.ts         # fixed 1-min UTC window counters in Postgres
+    rate-limit.ts         # fixed 1-min UTC window counters in Postgres (env-tunable)
     audit.ts              # transactional audit_log writer (USER/INTEGRATION/SYSTEM)
+    alerts.ts             # structured alert logger + best-effort ALERT_WEBHOOK_URL dispatcher
     pagination.ts         # opaque keyset cursor helpers
-    http.ts               # route handler wrapper, body/query parsing
+    http.ts               # route handler wrapper, request telemetry, body/query parsing
     env.ts                # env parsing/validation
-    logger.ts
+    logger.ts             # structured JSON logger with automatic secret redaction
     errors.ts             # problem+json helpers + stable codes
   lib/
     money.ts              # bigint minor units, currency precision
@@ -106,9 +111,11 @@ Dependency direction: `app -> modules -> server/lib`. Domain services do not imp
 - No secrets/PII leakage in logs or problem details.
 
 ## Observability / Ops
-- Structured logs with request ID.
-- Audit log append-only for critical mutations.
-- Tick returns counters; delivery attempts recorded.
+- Structured JSON logs with `X-Request-Id` correlation, HTTP request telemetry (`http.request`), tick summaries (`tick.completed`), and defence-in-depth secret redaction (`redactContext`, `redactString`).
+- Audit log append-only for critical mutations, queryable by `OWNER`/`ADMIN` via `GET /api/v1/ops/audit-logs`.
+- Operational metrics & threshold alerting (`GET /api/v1/ops/metrics`, `emitAlert` -> structured log + optional `ALERT_WEBHOOK_URL`).
+- Security headers and `Cache-Control: no-store` on `/api/*` configured in `next.config.ts`; Vercel Cron configured in `vercel.json`.
+- Backup, restore, secret rotation, and incident runbooks documented in `docs/OPERATIONS.md`.
 
 ## Vercel Constraints (Hobby)
 - Cron daily; function duration limited; private repo cannot enforce required GH checks. Mitigations documented; architecture remains portable to Vercel Pro + dedicated worker.

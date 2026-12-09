@@ -21,7 +21,7 @@ export async function GET(request: Request) {
         timestamp: new Date().toISOString(),
         durationMs: Date.now() - startedAt,
       },
-      { requestId },
+      { requestId, headers: { "cache-control": "no-store" } },
     );
   } catch (error) {
     logger.error("health.database_check_failed", {
@@ -36,6 +36,7 @@ export async function GET(request: Request) {
         detail: "Database health check failed.",
         instance: "/api/v1/health",
         requestId,
+        headers: { "cache-control": "no-store" },
       },
     );
   }

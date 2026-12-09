@@ -2,6 +2,7 @@
 import { reconcileInventory } from "@/modules/inventory/reconciliation";
 import { processOutboxDeliveries } from "@/modules/outbox/delivery";
 import { sweepExpiredReservations } from "@/modules/reservations/expiry";
+import { emitAlert } from "@/server/alerts";
 import { getSql } from "@/server/db";
 import { getEnv } from "@/server/env";
 import { getRequestId, problemResponse, ProblemCode } from "@/server/errors";
@@ -32,10 +33,14 @@ function unauthorized(requestId: string) {
   });
 }
 
-/**
- * Category handlers. Phase 1 implements `cleanup`; the remaining categories are
- * placeholders until their domains are built (reservations, outbox, recon).
- */
+function isAuthorizedTick(request: Request): boolean {
+  const env = getEnv();
+  const header = request.headers.get("authorization") ?? "";
+  const match = /^Bearer\s+(.+)$/i.exec(header);
+  const token = match?.[1] ?? "";
+  return Boolean(env.CRON_SECRET && token && timingSafeEqual(token, env.CRON_SECRET));
+}
+
 async function runCategory(category: Category): Promise<TickResult> {
   const sql = getSql();
 
@@ -76,6 +81,14 @@ async function runCategory(category: Category): Promise<TickResult> {
       } while (cursor && Date.now() < deadline);
       if (driftCount > 0) {
         logger.warn("inventory.reconciliation_drift", { pools: processed, drift: driftCount });
+        await emitAlert({
+          code: "INVENTORY_DRIFT_DETECTED",
+          severity: "critical",
+          message: `Inventory reconciliation detected ${driftCount} drift item(s) across ${processed} pool(s).`,
+          value: driftCount,
+          threshold: 1,
+          context: { pools: processed },
+        });
       }
       return { processed, failed: driftCount, deadLettered: 0, remaining: cursor ? 1 : 0 };
     }
@@ -94,10 +107,20 @@ async function runCategory(category: Category): Promise<TickResult> {
     }
     case "outbox": {
       const env = getEnv();
-      return processOutboxDeliveries({
+      const result = await processOutboxDeliveries({
         limit: env.TICK_MAX_JOBS,
         deadlineMs: Date.now() + env.TICK_MAX_DURATION_MS / 2,
       });
+      if (result.deadLettered > 0) {
+        await emitAlert({
+          code: "OUTBOX_DEAD_LETTERS",
+          severity: "critical",
+          message: `Outbox worker dead-lettered ${result.deadLettered} delivery attempt(s).`,
+          value: result.deadLettered,
+          threshold: 1,
+        });
+      }
+      return result;
     }
     default: {
       const exhaustive: never = category;
@@ -106,19 +129,92 @@ async function runCategory(category: Category): Promise<TickResult> {
   }
 }
 
+async function runTick(
+  request: Request,
+  categories: Category[],
+  requestId: string,
+  startedAt: number,
+): Promise<Response> {
+  const env = getEnv();
+
+  let processed = 0;
+  let failed = 0;
+  let deadLettered = 0;
+  let remaining = 0;
+
+  for (const category of categories) {
+    if (Date.now() - startedAt >= env.TICK_MAX_DURATION_MS) break;
+    try {
+      const result = await runCategory(category);
+      processed += result.processed;
+      failed += result.failed;
+      deadLettered += result.deadLettered;
+      remaining += result.remaining;
+    } catch (error) {
+      failed += 1;
+      const errorMessage = error instanceof Error ? error.message : String(error);
+      logger.error("tick.category_failed", {
+        requestId,
+        category,
+        error: errorMessage,
+      });
+      await emitAlert({
+        code: "TICK_CATEGORY_FAILED",
+        severity: "critical",
+        message: `Internal tick category "${category}" failed: ${errorMessage}`,
+        context: { requestId, category },
+      });
+    }
+  }
+
+  const durationMs = Date.now() - startedAt;
+  logger.info("tick.completed", {
+    requestId,
+    method: request.method,
+    categories,
+    processed,
+    failed,
+    deadLettered,
+    remaining,
+    durationMs,
+  });
+
+  return jsonResponse(
+    {
+      processed,
+      failed,
+      deadLettered,
+      remaining,
+      durationMs,
+    },
+    { requestId, headers: { "cache-control": "no-store" } },
+  );
+}
+
+/**
+ * GET /api/internal/tick - Vercel Cron invocation entrypoint.
+ * Authenticated with `Authorization: Bearer $CRON_SECRET` only.
+ */
+export async function GET(request: Request) {
+  const requestId = getRequestId(request);
+  const startedAt = Date.now();
+
+  if (!isAuthorizedTick(request)) {
+    return unauthorized(requestId);
+  }
+
+  return runTick(request, [...CATEGORIES], requestId, startedAt);
+}
+
 /**
  * POST /api/internal/tick - bounded background work dispatcher.
  * Authenticated with `Authorization: Bearer $CRON_SECRET` only.
  */
 export async function POST(request: Request) {
   const requestId = getRequestId(request);
-  const env = getEnv();
   const startedAt = Date.now();
 
-  const header = request.headers.get("authorization") ?? "";
-  const match = /^Bearer\s+(.+)$/i.exec(header);
-  const token = match?.[1] ?? "";
-  if (!env.CRON_SECRET || !token || !timingSafeEqual(token, env.CRON_SECRET)) {
+  if (!isAuthorizedTick(request)) {
     // Always 401 without leaking whether the secret is configured.
     return unauthorized(requestId);
   }
@@ -150,38 +246,5 @@ export async function POST(request: Request) {
     }
   }
 
-  let processed = 0;
-  let failed = 0;
-  let deadLettered = 0;
-  let remaining = 0;
-
-  for (const category of categories) {
-    if (Date.now() - startedAt >= env.TICK_MAX_DURATION_MS) break;
-    try {
-      const result = await runCategory(category);
-      processed += result.processed;
-      failed += result.failed;
-      deadLettered += result.deadLettered;
-      remaining += result.remaining;
-    } catch (error) {
-      failed += 1;
-      logger.error("tick.category_failed", {
-        requestId,
-        category,
-        error: error instanceof Error ? error.message : String(error),
-      });
-    }
-  }
-
-  return jsonResponse(
-    {
-      processed,
-      failed,
-      deadLettered,
-      remaining,
-      durationMs: Date.now() - startedAt,
-    },
-    { requestId },
-  );
+  return runTick(request, categories, requestId, startedAt);
 }
-

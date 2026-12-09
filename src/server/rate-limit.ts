@@ -12,6 +12,28 @@ export const RATE_LIMIT_BUCKETS = {
 export type RateLimitBucket = keyof typeof RATE_LIMIT_BUCKETS;
 export type RateLimitIdentityType = "USER" | "INTEGRATION_CREDENTIAL";
 
+const BUCKET_ENV_KEYS: Record<RateLimitBucket, string> = {
+  integration_general: "RATE_LIMIT_INTEGRATION_GENERAL_PER_MIN",
+  integration_stock: "RATE_LIMIT_INTEGRATION_STOCK_CHANGING_PER_MIN",
+  dashboard: "RATE_LIMIT_DASHBOARD_PER_MIN",
+};
+
+/**
+ * Resolve the per-minute limit for a bucket from environment overrides, falling
+ * back to `RATE_LIMIT_BUCKETS` defaults if unset or invalid. Reads `process.env`
+ * directly so unit tests without full env configuration can run cleanly.
+ */
+export function getBucketLimit(bucket: RateLimitBucket): number {
+  const defaultLimit = RATE_LIMIT_BUCKETS[bucket].limit;
+  const raw = process.env[BUCKET_ENV_KEYS[bucket]];
+  if (!raw) return defaultLimit;
+  const parsed = Number(raw);
+  if (!Number.isInteger(parsed) || parsed <= 0 || parsed > 100_000) {
+    return defaultLimit;
+  }
+  return parsed;
+}
+
 export interface RateLimitResult {
   limit: number;
   remaining: number;
@@ -39,7 +61,7 @@ export async function enforceRateLimit(input: {
   now?: Date;
 }): Promise<RateLimitResult> {
   const config = RATE_LIMIT_BUCKETS[input.bucket];
-  const limit = input.limitOverride ?? config.limit;
+  const limit = input.limitOverride ?? getBucketLimit(input.bucket);
   const windowMs = config.windowMs;
   const now = input.now ?? new Date();
   const windowStart = getWindowStart(now, windowMs);
