@@ -82,6 +82,43 @@ import {
   ReservationListQuery,
   ReservationPage,
 } from "@/modules/reservations/schemas";
+import {
+  IntegrationClientCreate,
+  IntegrationClientDetailDto,
+  IntegrationClientListQuery,
+  IntegrationClientPage,
+  IntegrationClientUpdate,
+  IntegrationCredentialCreate,
+  IntegrationCredentialCreatedDto,
+  IntegrationCredentialList,
+  IntegrationCredentialListQuery,
+  IntegrationCredentialRotate,
+  IntegrationCredentialRotatedDto,
+  IntegrationMeDto,
+} from "@/modules/integrations/schemas";
+import {
+  AdminOutboxEventFeedQuery,
+  OutboxDeliveryDto,
+  OutboxDeliveryListQuery,
+  OutboxDeliveryPage,
+  OutboxEventFeedPage,
+  OutboxEventFeedQuery,
+  OutboxEventReplayInput,
+  OutboxEventReplayResult,
+  WebhookEndpointCreate,
+  WebhookEndpointCreatedDto,
+  WebhookEndpointDto,
+  WebhookEndpointList,
+  WebhookEndpointUpdate,
+  WebhookSecretRotatedDto,
+} from "@/modules/outbox/schemas";
+import {
+  IntegrationReturnCreate,
+  ReturnCreate,
+  ReturnDto,
+  ReturnListQuery,
+  ReturnPage,
+} from "@/modules/returns/schemas";
 
 /**
  * Generates `openapi.json` from the Zod schemas that also validate requests and
@@ -163,11 +200,25 @@ const errorResponse = (description: string) => ({
 const commonErrors = {
   400: errorResponse("Malformed request, body or cursor"),
   401: errorResponse("Not authenticated"),
-  403: errorResponse("Insufficient role"),
+  403: errorResponse("Insufficient role or scope"),
   404: errorResponse("Not found or not visible"),
   409: errorResponse("Conflict with existing data"),
   422: errorResponse("Request violates a domain rule"),
+  429: errorResponse("Rate limit exceeded"),
 };
+
+const idempotencyHeaders = z.object({
+  "Idempotency-Key": z
+    .string()
+    .min(1)
+    .max(255)
+    .meta({ description: "Client-generated idempotency key (24h retention)" }),
+});
+
+const integrationSecurity: Array<Record<string, string[]>> = [
+  { integrationApiKey: [] },
+  { integrationBearer: [] },
+];
 
 const idPath = (name: string) =>
   z.object({ [name]: z.uuid().meta({ description: `${name} (UUID)` }) });
@@ -193,6 +244,17 @@ const document = createDocument({
         type: "http",
         scheme: "bearer",
         description: "CRON_SECRET bearer token for the internal tick.",
+      },
+      integrationApiKey: {
+        type: "apiKey",
+        in: "header",
+        name: "X-Api-Key",
+        description: "Scoped per-store integration API key.",
+      },
+      integrationBearer: {
+        type: "http",
+        scheme: "bearer",
+        description: "Scoped per-store integration API key passed as a Bearer token.",
       },
     },
   },
@@ -788,6 +850,353 @@ const document = createDocument({
         requestBody: { required: false, content: json(ReservationCancel) },
         responses: {
           "200": { description: "Cancelled", content: json(ReservationDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients": {
+      get: {
+        summary: "List integration clients (OWNER/ADMIN)",
+        requestParams: { query: IntegrationClientListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(IntegrationClientPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create a 1:1 store integration client (OWNER/ADMIN)",
+        requestBody: { required: true, content: json(IntegrationClientCreate) },
+        responses: {
+          "201": { description: "Created", content: json(IntegrationClientDetailDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}": {
+      get: {
+        summary: "Get an integration client and its credentials (OWNER/ADMIN)",
+        requestParams: { path: idPath("clientId") },
+        responses: {
+          "200": { description: "Client detail", content: json(IntegrationClientDetailDto) },
+          ...commonErrors,
+        },
+      },
+      patch: {
+        summary: "Update or archive an integration client (OWNER/ADMIN)",
+        requestParams: { path: idPath("clientId") },
+        requestBody: { required: true, content: json(IntegrationClientUpdate) },
+        responses: {
+          "200": { description: "Updated", content: json(IntegrationClientDetailDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/credentials": {
+      get: {
+        summary: "List credentials for an integration client (OWNER/ADMIN)",
+        requestParams: {
+          path: idPath("clientId"),
+          query: IntegrationCredentialListQuery,
+        },
+        responses: {
+          "200": { description: "Credentials", content: json(IntegrationCredentialList) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Issue a new scoped API key for an integration client (OWNER/ADMIN)",
+        requestParams: { path: idPath("clientId") },
+        requestBody: { required: true, content: json(IntegrationCredentialCreate) },
+        responses: {
+          "201": { description: "Issued (plaintext apiKey shown once)", content: json(IntegrationCredentialCreatedDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/credentials/{credentialId}": {
+      delete: {
+        summary: "Revoke an integration credential (OWNER/ADMIN)",
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), credentialId: z.uuid() }),
+        },
+        responses: {
+          "204": { description: "Revoked" },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/credentials/{credentialId}/rotate": {
+      post: {
+        summary: "Rotate an integration credential with optional grace period (OWNER/ADMIN)",
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), credentialId: z.uuid() }),
+        },
+        requestBody: { required: false, content: json(IntegrationCredentialRotate) },
+        responses: {
+          "201": { description: "Rotated (new apiKey shown once)", content: json(IntegrationCredentialRotatedDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integration/me": {
+      get: {
+        summary: "Inspect the authenticated integration client, credential, and derived store",
+        security: integrationSecurity,
+        responses: {
+          "200": { description: "Integration identity", content: json(IntegrationMeDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integration/products": {
+      get: {
+        summary: "List effective store products for the credential's store",
+        security: integrationSecurity,
+        requestParams: { query: StoreProductListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(StoreProductPage) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integration/products/{variantId}": {
+      get: {
+        summary: "Resolve an effective store product for the credential's store",
+        security: integrationSecurity,
+        requestParams: { path: idPath("variantId") },
+        responses: {
+          "200": { description: "Effective product", content: json(StoreProductDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integration/availability": {
+      get: {
+        summary: "Get variant availability for the credential's store",
+        security: integrationSecurity,
+        requestParams: { query: AvailabilityQuery },
+        responses: {
+          "200": { description: "Availability", content: json(AvailabilityResponse) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integration/reservations": {
+      get: {
+        summary: "List reservations for the credential's store",
+        security: integrationSecurity,
+        requestParams: { query: ReservationListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(ReservationPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create an order-bound reservation (idempotent via Idempotency-Key and externalOrderId)",
+        security: integrationSecurity,
+        requestParams: { header: idempotencyHeaders },
+        requestBody: { required: true, content: json(ReservationCreate) },
+        responses: {
+          "200": { description: "Idempotent replay", content: json(ReservationDto) },
+          "201": { description: "Created", content: json(ReservationDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integration/reservations/{reservationId}": {
+      get: {
+        summary: "Get a reservation by id for the credential's store",
+        security: integrationSecurity,
+        requestParams: { path: idPath("reservationId") },
+        responses: {
+          "200": { description: "Reservation", content: json(ReservationDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integration/reservations/{reservationId}/fulfill": {
+      post: {
+        summary: "Partially or fully fulfill a reservation (idempotent via Idempotency-Key and externalReference)",
+        security: integrationSecurity,
+        requestParams: {
+          path: idPath("reservationId"),
+          header: idempotencyHeaders,
+        },
+        requestBody: { required: true, content: json(ReservationFulfill) },
+        responses: {
+          "200": { description: "Idempotent replay", content: json(FulfillmentResult) },
+          "201": { description: "Fulfilled", content: json(FulfillmentResult) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integration/reservations/{reservationId}/cancel": {
+      post: {
+        summary: "Cancel an open reservation (idempotent via Idempotency-Key)",
+        security: integrationSecurity,
+        requestParams: {
+          path: idPath("reservationId"),
+          header: idempotencyHeaders,
+        },
+        requestBody: { required: false, content: json(ReservationCancel) },
+        responses: {
+          "200": { description: "Cancelled", content: json(ReservationDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/returns": {
+      get: {
+        summary: "List stock returns visible to the caller",
+        requestParams: { query: ReturnListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(ReturnPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Record a stock return (RESTOCK or WRITE_OFF)",
+        requestBody: { required: true, content: json(ReturnCreate) },
+        responses: {
+          "201": { description: "Recorded", content: json(ReturnDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/returns/{returnId}": {
+      get: {
+        summary: "Get a stock return by id",
+        requestParams: { path: idPath("returnId") },
+        responses: {
+          "200": { description: "Return detail", content: json(ReturnDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integration/returns": {
+      post: {
+        summary: "Record a stock return for the credential's store (idempotent via Idempotency-Key)",
+        security: integrationSecurity,
+        requestParams: { header: idempotencyHeaders },
+        requestBody: { required: true, content: json(IntegrationReturnCreate) },
+        responses: {
+          "201": { description: "Recorded", content: json(ReturnDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integration/events": {
+      get: {
+        summary: "Pull outbox events for the credential's store ordered by publication_seq",
+        security: integrationSecurity,
+        requestParams: { query: OutboxEventFeedQuery },
+        responses: {
+          "200": { description: "Event feed page", content: json(OutboxEventFeedPage) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/webhooks": {
+      get: {
+        summary: "List webhook endpoints for an integration client (OWNER/ADMIN)",
+        requestParams: { path: idPath("clientId") },
+        responses: {
+          "200": { description: "Webhook endpoints", content: json(WebhookEndpointList) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create a webhook endpoint for an integration client (OWNER/ADMIN)",
+        requestParams: { path: idPath("clientId") },
+        requestBody: { required: true, content: json(WebhookEndpointCreate) },
+        responses: {
+          "201": { description: "Created (signingSecret shown once)", content: json(WebhookEndpointCreatedDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/webhooks/{webhookId}": {
+      get: {
+        summary: "Get a webhook endpoint (OWNER/ADMIN)",
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), webhookId: z.uuid() }),
+        },
+        responses: {
+          "200": { description: "Webhook endpoint", content: json(WebhookEndpointDto) },
+          ...commonErrors,
+        },
+      },
+      patch: {
+        summary: "Update or toggle a webhook endpoint (OWNER/ADMIN)",
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), webhookId: z.uuid() }),
+        },
+        requestBody: { required: true, content: json(WebhookEndpointUpdate) },
+        responses: {
+          "200": { description: "Updated", content: json(WebhookEndpointDto) },
+          ...commonErrors,
+        },
+      },
+      delete: {
+        summary: "Deactivate a webhook endpoint (OWNER/ADMIN)",
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), webhookId: z.uuid() }),
+        },
+        responses: {
+          "204": { description: "Deactivated" },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/integrations/clients/{clientId}/webhooks/{webhookId}/rotate-secret": {
+      post: {
+        summary: "Rotate a webhook endpoint signing secret with 24h dual-secret grace (OWNER/ADMIN)",
+        requestParams: {
+          path: z.object({ clientId: z.uuid(), webhookId: z.uuid() }),
+        },
+        responses: {
+          "200": { description: "Rotated (new signingSecret shown once)", content: json(WebhookSecretRotatedDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/outbox/events": {
+      get: {
+        summary: "Pull outbox events across stores (OWNER/ADMIN)",
+        requestParams: { query: AdminOutboxEventFeedQuery },
+        responses: {
+          "200": { description: "Event feed page", content: json(OutboxEventFeedPage) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/outbox/events/{eventId}/replay": {
+      post: {
+        summary: "Replay an outbox event to active webhook endpoints (OWNER/ADMIN)",
+        requestParams: { path: z.object({ eventId: z.string().min(1) }) },
+        requestBody: { required: false, content: json(OutboxEventReplayInput) },
+        responses: {
+          "200": { description: "Replayed", content: json(OutboxEventReplayResult) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/outbox/deliveries": {
+      get: {
+        summary: "List outbox webhook deliveries (OWNER/ADMIN)",
+        requestParams: { query: OutboxDeliveryListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(OutboxDeliveryPage) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/outbox/deliveries/{deliveryId}/replay": {
+      post: {
+        summary: "Replay a specific outbox webhook delivery (OWNER/ADMIN)",
+        requestParams: { path: idPath("deliveryId") },
+        responses: {
+          "201": { description: "Replay delivery created", content: json(OutboxDeliveryDto) },
           ...commonErrors,
         },
       },

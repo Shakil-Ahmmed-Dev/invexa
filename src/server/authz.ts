@@ -3,6 +3,7 @@ import { stores, userStoreAccess } from "@/db/schema";
 import { getAuth } from "./auth";
 import { getDb } from "./db";
 import { AppError, ProblemCode } from "./errors";
+import { enforceRateLimit } from "./rate-limit";
 
 export type GlobalRole = "OWNER" | "ADMIN" | "STORE_MANAGER" | "VIEWER";
 export type StoreRole = "STORE_MANAGER" | "VIEWER";
@@ -77,6 +78,11 @@ export async function requireUser(request: Request): Promise<SessionUser> {
       "A valid session is required.",
     );
   }
+  await enforceRateLimit({
+    identityType: "USER",
+    identityId: user.id,
+    bucket: "dashboard",
+  });
   return user;
 }
 

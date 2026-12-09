@@ -13,6 +13,8 @@ import { getDb, type Executor } from "@/server/db";
 import { AppError, ProblemCode } from "@/server/errors";
 import { decodeCursor, encodeCursor } from "@/server/pagination";
 import { formatQuantity, parseQuantity } from "@/lib/quantity";
+import { attemptDeliveriesBestEffort } from "@/modules/outbox/delivery";
+import { emitOutboxEvent } from "@/modules/outbox/events";
 import {
   StockMovementDto,
   StockMovementListQuery,
@@ -333,7 +335,7 @@ export async function postStockAdjustment(
 ): Promise<StockMovementShape> {
   const delta = parseQuantity(input.quantityDelta);
 
-  return getDb().transaction(async (tx) => {
+  const { dto, deliveryIds } = await getDb().transaction(async (tx) => {
     const pool = await lockPool(tx, input.variantId);
     const reserved = q(pool.reservedQuantity);
     let movement: MovementRow;
@@ -423,8 +425,17 @@ export async function postStockAdjustment(
       entityId: movement.id,
       after: dto,
     });
-    return dto;
+    const outbox = await emitOutboxEvent(tx, {
+      eventType: "inventory.stock_adjusted",
+      storeId: null,
+      payload: dto,
+      occurredAt: movement.createdAt,
+    });
+    return { dto, deliveryIds: outbox.deliveryIds };
   });
+
+  await attemptDeliveriesBestEffort(deliveryIds);
+  return dto;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -442,9 +453,9 @@ export async function setTrackingMode(
   variantId: string,
   input: TrackingModeInput,
 ): Promise<VariantStockShape> {
-  await getDb().transaction(async (tx) => {
+  const deliveryIds = await getDb().transaction(async (tx) => {
     const pool = await lockPool(tx, variantId);
-    if (pool.trackingMode === input.trackingMode) return;
+    if (pool.trackingMode === input.trackingMode) return [];
 
     if (pool.trackingMode === "WAREHOUSE") {
       throw new AppError(
@@ -509,7 +520,21 @@ export async function setTrackingMode(
         warehouseId: centralOnHand.gt(0) ? input.warehouseId : null,
       },
     });
+
+    const outbox = await emitOutboxEvent(tx, {
+      eventType: "inventory.tracking_mode_changed",
+      storeId: null,
+      payload: {
+        variantId,
+        fromMode: "CENTRAL",
+        toMode: "WAREHOUSE",
+        warehouseId: centralOnHand.gt(0) ? input.warehouseId : null,
+      },
+    });
+
+    return outbox.deliveryIds;
   });
 
+  await attemptDeliveriesBestEffort(deliveryIds);
   return getVariantStock(variantId);
 }

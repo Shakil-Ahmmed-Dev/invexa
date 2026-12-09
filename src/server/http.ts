@@ -63,12 +63,8 @@ export async function handleApi(
   }
 }
 
-/** Parse a JSON request body against a Zod schema, mapping failures to 400. */
-export async function readJsonBody<T>(
-  request: Request,
-  schema: z.ZodType<T>,
-): Promise<T> {
-  const raw = await request.text();
+/** Parse a raw JSON string against a Zod schema, mapping failures to 400. */
+export function parseJsonString<T>(raw: string, schema: z.ZodType<T>): T {
   if (raw.trim().length === 0) {
     throw new AppError(
       400,
@@ -104,14 +100,10 @@ export async function readJsonBody<T>(
 }
 
 /**
- * Parse an optional JSON request body against a Zod schema; an empty body is
+ * Parse an optional raw JSON string against a Zod schema; an empty string is
  * validated as `{}`.
  */
-export async function readOptionalJsonBody<T>(
-  request: Request,
-  schema: z.ZodType<T>,
-): Promise<T> {
-  const raw = await request.text();
+export function parseOptionalJsonString<T>(raw: string, schema: z.ZodType<T>): T {
   let parsed: unknown = {};
   if (raw.trim().length > 0) {
     try {
@@ -137,6 +129,25 @@ export async function readOptionalJsonBody<T>(
     );
   }
   return result.data;
+}
+
+/** Parse a JSON request body against a Zod schema, mapping failures to 400. */
+export async function readJsonBody<T>(
+  request: Request,
+  schema: z.ZodType<T>,
+): Promise<T> {
+  return parseJsonString(await request.text(), schema);
+}
+
+/**
+ * Parse an optional JSON request body against a Zod schema; an empty body is
+ * validated as `{}`.
+ */
+export async function readOptionalJsonBody<T>(
+  request: Request,
+  schema: z.ZodType<T>,
+): Promise<T> {
+  return parseOptionalJsonString(await request.text(), schema);
 }
 
 /** Parse query parameters against a Zod schema, mapping failures to 400. */

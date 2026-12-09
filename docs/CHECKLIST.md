@@ -71,12 +71,19 @@ Status: `[ ]` pending, `[~]` in progress, `[x]` done, `[!]` blocked.
 - [x] Unit + integration tests (availability, create/replay/concurrency, central/warehouse fulfillment, cancel, lazy expiry, sweeper, zero reconciliation drift).
 
 ## Phase 6 - Auth/Credentials
-- [ ] Integration client/credential management, rotation, scopes.
-- [ ] Rate limits and idempotency middleware.
+- [x] Integration client/credential management, rotation, scopes.
+- [x] Rate limits and idempotency middleware.
+- [x] Machine integration runtime endpoints (`/api/v1/integration/*`).
+- [x] Domain error codes: `RATE_LIMIT_EXCEEDED`, `IDEMPOTENCY_KEY_REQUIRED`, `INSUFFICIENT_SCOPE`, `CREDENTIAL_REVOKED`, `CREDENTIAL_EXPIRED`, `INTEGRATION_CLIENT_INACTIVE`, `INTEGRATION_CLIENT_ARCHIVED`.
+- [x] Extend OpenAPI generation and regenerate `openapi.json`.
+- [x] Unit + integration tests (clients, credentials, rotation, scopes, rate limits, idempotency, end-to-end routes).
 
 ## Phase 7 - Returns/Outbox/Webhooks
-- [ ] Returns endpoint.
-- [ ] Outbox delivery, HMAC signatures, pull feed, replay.
+- [x] Returns endpoint (`POST/GET /api/v1/returns`, `GET /api/v1/returns/{returnId}`, `POST /api/v1/integration/returns` with `RESTOCK`/`WRITE_OFF` and `RETURN_RESTOCK` movements).
+- [x] Outbox delivery, HMAC signatures (`X-Invexa-Signature`, 5m replay tolerance, dual-secret rotation grace), tick retry/dead-letter worker, commit-safe `publication_seq` pull feed, and admin replay.
+- [x] Domain error codes: `INVALID_WEBHOOK_URL`, `WEBHOOK_ENDPOINT_INACTIVE`, `RETURN_FULFILLMENT_MISMATCH`.
+- [x] Extend OpenAPI generation and regenerate `openapi.json`.
+- [x] Unit + integration tests (HMAC/cursor/URL validation, returns, webhook delivery, retries/dead-letter, replay, pull feed).
 
 ## Phase 8 - Operations Hardening
 - [ ] Metrics/logging/alerting, backup/restore docs, `docs/OPERATIONS.md`.

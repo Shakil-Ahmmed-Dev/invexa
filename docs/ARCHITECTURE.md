@@ -1,4 +1,4 @@
-﻿# Invexa Architecture (Phase 5)
+﻿# Invexa Architecture (Phase 7)
 
 ## Runtime / Deployment
 - **App**: Next.js 16.5.1 (App Router) on Vercel Hobby. Node 22 LTS in CI; local dev on Node 20+.
@@ -37,12 +37,29 @@ src/
       expiry.ts           # shared lazy-expiry and tick-sweeper transition logic
       availability.ts     # store availability batch snapshot (with lazy expiry)
       reservations.ts     # reservation create, list/get, fulfill, cancel services
+    integrations/
+      schemas.ts          # Zod contracts for integration clients, credentials, scopes
+      keys.ts             # API key generation, prefix parsing, SHA-256 constant-time verify
+      clients.ts          # 1:1 store integration client lifecycle & audit
+      credentials.ts      # credential issue, rotation with grace window, revoke, auth
+    returns/
+      schemas.ts          # Zod contracts for stock returns (RESTOCK / WRITE_OFF)
+      returns.ts          # return recording, restock movements, list/get
+    outbox/
+      cursor.ts           # opaque publication_seq cursor helpers
+      schemas.ts          # Zod contracts for webhooks, outbox events, deliveries, replay
+      webhooks.ts         # webhook endpoint CRUD & secret rotation
+      events.ts           # transactional outbox emission & commit-safe pull feed
+      delivery.ts         # best-effort delivery, tick worker, backoff, dead-letter, replay
   server/
     db.ts                 # postgres.js + drizzle
     db-errors.ts          # SQLSTATE mapping -> stable API errors
     auth.ts               # Better Auth config
-    authz.ts              # session user, global role, store access
-    audit.ts              # transactional audit_log writer
+    authz.ts              # session user, global role, store access + dashboard rate limit
+    integration-auth.ts   # API key extraction, scope checks, store derivation, rate limit
+    idempotency.ts        # (credentialId, Idempotency-Key) replay/conflict middleware
+    rate-limit.ts         # fixed 1-min UTC window counters in Postgres
+    audit.ts              # transactional audit_log writer (USER/INTEGRATION/SYSTEM)
     pagination.ts         # opaque keyset cursor helpers
     http.ts               # route handler wrapper, body/query parsing
     env.ts                # env parsing/validation

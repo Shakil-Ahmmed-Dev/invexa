@@ -1,5 +1,6 @@
 ﻿import { z } from "zod";
 import { reconcileInventory } from "@/modules/inventory/reconciliation";
+import { processOutboxDeliveries } from "@/modules/outbox/delivery";
 import { sweepExpiredReservations } from "@/modules/reservations/expiry";
 import { getSql } from "@/server/db";
 import { getEnv } from "@/server/env";
@@ -91,8 +92,13 @@ async function runCategory(category: Category): Promise<TickResult> {
         remaining: result.remaining,
       };
     }
-    case "outbox":
-      return { processed: 0, failed: 0, deadLettered: 0, remaining: 0 };
+    case "outbox": {
+      const env = getEnv();
+      return processOutboxDeliveries({
+        limit: env.TICK_MAX_JOBS,
+        deadlineMs: Date.now() + env.TICK_MAX_DURATION_MS / 2,
+      });
+    }
     default: {
       const exhaustive: never = category;
       throw new Error(`unhandled tick category: ${String(exhaustive)}`);

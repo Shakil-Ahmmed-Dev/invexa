@@ -26,6 +26,8 @@ import {
   shareWarehouse,
   sumWarehouseStock,
 } from "@/modules/inventory/stock";
+import { attemptDeliveriesBestEffort } from "@/modules/outbox/delivery";
+import { emitOutboxEvent } from "@/modules/outbox/events";
 import { assertStoreWarehouseAccess } from "@/modules/stores/warehouses";
 import { recordAudit, type Actor } from "@/server/audit";
 import { isUniqueViolation } from "@/server/db-errors";
@@ -396,8 +398,14 @@ export async function createReservation(
   // Lazily expire due reservations on these variants before locking pools.
   await expireDueForVariants(variantIds);
 
+  let outcome: {
+    reservation: ReservationShape;
+    created: boolean;
+    deliveryIds: string[];
+  };
+
   try {
-    return await getDb().transaction(async (tx) => {
+    outcome = await getDb().transaction(async (tx) => {
       const [store] = await tx
         .select()
         .from(stores)
@@ -470,6 +478,7 @@ export async function createReservation(
         return {
           reservation: toReservationDto(existing, existingItems),
           created: false,
+          deliveryIds: [],
         };
       }
 
@@ -637,7 +646,20 @@ export async function createReservation(
         after: dto,
       });
 
-      return { reservation: dto, created: true };
+      const outbox = await emitOutboxEvent(tx, {
+        eventType: "reservation.created",
+        storeId,
+        payload: {
+          reservationId: dto.id,
+          storeId,
+          externalOrderId: dto.externalOrderId,
+          status: dto.status,
+          items: dto.items,
+        },
+        occurredAt: now,
+      });
+
+      return { reservation: dto, created: true, deliveryIds: outbox.deliveryIds };
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -651,6 +673,9 @@ export async function createReservation(
     }
     throw error;
   }
+
+  await attemptDeliveriesBestEffort(outcome.deliveryIds);
+  return { reservation: outcome.reservation, created: outcome.created };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -676,9 +701,9 @@ export async function fulfillReservation(
   }));
 
   type TxOutcome =
-    | { kind: "expired" }
+    | { kind: "expired"; deliveryIds: string[] }
     | { kind: "replay"; result: FulfillmentResultShape }
-    | { kind: "created"; result: FulfillmentResultShape };
+    | { kind: "created"; result: FulfillmentResultShape; deliveryIds: string[] };
 
   let outcome: TxOutcome;
   try {
@@ -736,8 +761,8 @@ export async function fulfillReservation(
       const now = new Date();
       if (isDueForExpiry(reservation, now)) {
         // Return sentinel so the expiry commits instead of rolling back.
-        await expireLockedReservation(tx, reservation, now);
-        return { kind: "expired" };
+        const deliveryIds = await expireLockedReservation(tx, reservation, now);
+        return { kind: "expired", deliveryIds };
       }
 
       const allResItems = await loadReservationItems(tx, reservation.id);
@@ -995,7 +1020,22 @@ export async function fulfillReservation(
         after: result,
       });
 
-      return { kind: "created", result };
+      const outbox = await emitOutboxEvent(tx, {
+        eventType: "reservation.fulfilled",
+        storeId,
+        payload: {
+          reservationId: reservation.id,
+          fulfillmentId: result.fulfillment.id,
+          storeId,
+          externalReference: result.fulfillment.externalReference,
+          warehouseId: result.fulfillment.warehouseId,
+          reservationStatus: result.reservation.status,
+          items: result.fulfillment.items,
+        },
+        occurredAt: now,
+      });
+
+      return { kind: "created", result, deliveryIds: outbox.deliveryIds };
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -1043,7 +1083,12 @@ export async function fulfillReservation(
   }
 
   if (outcome.kind === "expired") {
+    await attemptDeliveriesBestEffort(outcome.deliveryIds);
     throw reservationExpiredError();
+  }
+
+  if (outcome.kind === "created") {
+    await attemptDeliveriesBestEffort(outcome.deliveryIds);
   }
 
   return { result: outcome.result, created: outcome.kind === "created" };
@@ -1064,8 +1109,8 @@ export async function cancelReservation(
   input: ReservationCancelInput,
 ): Promise<ReservationShape> {
   type TxOutcome =
-    | { kind: "expired" }
-    | { kind: "cancelled"; reservation: ReservationShape };
+    | { kind: "expired"; deliveryIds: string[] }
+    | { kind: "cancelled"; reservation: ReservationShape; deliveryIds: string[] };
 
   const outcome = await getDb().transaction(async (tx): Promise<TxOutcome> => {
     const [reservation] = await tx
@@ -1098,8 +1143,8 @@ export async function cancelReservation(
 
     const now = new Date();
     if (isDueForExpiry(reservation, now)) {
-      await expireLockedReservation(tx, reservation, now);
-      return { kind: "expired" };
+      const deliveryIds = await expireLockedReservation(tx, reservation, now);
+      return { kind: "expired", deliveryIds };
     }
 
     const items = await loadReservationItems(tx, reservation.id);
@@ -1172,12 +1217,27 @@ export async function cancelReservation(
       },
     });
 
-    return { kind: "cancelled", reservation: dto };
+    const outbox = await emitOutboxEvent(tx, {
+      eventType: "reservation.cancelled",
+      storeId,
+      payload: {
+        reservationId: reservation.id,
+        storeId,
+        externalOrderId: reservation.externalOrderId,
+        reasonCode: input.reasonCode ?? null,
+        note: input.note ?? null,
+      },
+      occurredAt: now,
+    });
+
+    return { kind: "cancelled", reservation: dto, deliveryIds: outbox.deliveryIds };
   });
 
   if (outcome.kind === "expired") {
+    await attemptDeliveriesBestEffort(outcome.deliveryIds);
     throw reservationExpiredError();
   }
 
+  await attemptDeliveriesBestEffort(outcome.deliveryIds);
   return outcome.reservation;
 }

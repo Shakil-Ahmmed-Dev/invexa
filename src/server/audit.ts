@@ -5,8 +5,8 @@ import type { Executor } from "./db";
 export interface Actor {
   userId: string;
   requestId?: string;
-  /** Defaults to USER. SYSTEM marks automated transitions such as expiry. */
-  actorType?: "USER" | "SYSTEM";
+  /** Defaults to USER. INTEGRATION marks API-key mutations; SYSTEM marks automated transitions. */
+  actorType?: "USER" | "INTEGRATION" | "SYSTEM";
 }
 
 /** Actor for automated work (lazy expiry, the tick sweeper). */

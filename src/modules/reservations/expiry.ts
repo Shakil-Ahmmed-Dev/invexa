@@ -7,6 +7,8 @@ import {
 } from "@/db/schema";
 import { formatQuantity } from "@/lib/quantity";
 import { lockPool, q } from "@/modules/inventory/stock";
+import { attemptDeliveriesBestEffort } from "@/modules/outbox/delivery";
+import { emitOutboxEvent } from "@/modules/outbox/events";
 import { recordAudit, SYSTEM_ACTOR } from "@/server/audit";
 import { getDb, type Executor } from "@/server/db";
 import { logger } from "@/server/logger";
@@ -35,7 +37,7 @@ export async function expireLockedReservation(
   tx: Executor,
   reservation: ReservationRow,
   now: Date,
-): Promise<void> {
+): Promise<string[]> {
   const items = await tx
     .select()
     .from(reservationItems)
@@ -98,6 +100,19 @@ export async function expireLockedReservation(
     before: { status: reservation.status },
     after: { status: "EXPIRED" },
   });
+
+  const outbox = await emitOutboxEvent(tx, {
+    eventType: "reservation.expired",
+    storeId: reservation.storeId,
+    payload: {
+      reservationId: reservation.id,
+      storeId: reservation.storeId,
+      externalOrderId: reservation.externalOrderId,
+    },
+    occurredAt: now,
+  });
+
+  return outbox.deliveryIds;
 }
 
 /**
@@ -108,7 +123,7 @@ export async function expireReservationById(
   reservationId: string,
   now = new Date(),
 ): Promise<boolean> {
-  return getDb().transaction(async (tx) => {
+  const deliveryIds = await getDb().transaction(async (tx) => {
     const [row] = await tx
       .select()
       .from(reservations)
@@ -116,12 +131,18 @@ export async function expireReservationById(
       .for("update");
 
     if (!row || !isDueForExpiry(row, now)) {
-      return false;
+      return null;
     }
 
-    await expireLockedReservation(tx, row, now);
-    return true;
+    return expireLockedReservation(tx, row, now);
   });
+
+  if (deliveryIds === null) {
+    return false;
+  }
+
+  await attemptDeliveriesBestEffort(deliveryIds);
+  return true;
 }
 
 /** Lazily expire open reservations touching any of `variantIds`. */

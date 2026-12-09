@@ -7,6 +7,8 @@ import { getDb } from "@/server/db";
 import { AppError, ProblemCode } from "@/server/errors";
 import { decodeCursor, encodeCursor } from "@/server/pagination";
 import { formatQuantity, parseQuantity } from "@/lib/quantity";
+import { attemptDeliveriesBestEffort } from "@/modules/outbox/delivery";
+import { emitOutboxEvent } from "@/modules/outbox/events";
 import {
   WarehouseTransferDto,
   WarehouseTransferListQuery,
@@ -53,8 +55,10 @@ export async function createWarehouseTransfer(
 ): Promise<TransferShape> {
   const quantity = parseQuantity(input.quantity);
 
+  let outcome: { dto: TransferShape; deliveryIds: string[] };
+
   try {
-    return await getDb().transaction(async (tx) => {
+    outcome = await getDb().transaction(async (tx) => {
       const pool = await lockPool(tx, input.variantId);
       if (pool.trackingMode !== "WAREHOUSE") {
         throw new AppError(
@@ -135,7 +139,13 @@ export async function createWarehouseTransfer(
         entityId: transfer!.id,
         after: dto,
       });
-      return dto;
+      const outbox = await emitOutboxEvent(tx, {
+        eventType: "inventory.transfer_completed",
+        storeId: null,
+        payload: dto,
+        occurredAt: now,
+      });
+      return { dto, deliveryIds: outbox.deliveryIds };
     });
   } catch (error) {
     if (isUniqueViolation(error)) {
@@ -148,6 +158,9 @@ export async function createWarehouseTransfer(
     }
     throw error;
   }
+
+  await attemptDeliveriesBestEffort(outcome.deliveryIds);
+  return outcome.dto;
 }
 
 export async function getWarehouseTransfer(id: string): Promise<TransferShape> {

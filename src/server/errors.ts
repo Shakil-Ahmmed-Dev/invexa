@@ -35,9 +35,19 @@ export const ProblemCode = {
   RESERVATION_NOT_ACTIVE: "RESERVATION_NOT_ACTIVE",
   RESERVATION_EXPIRED: "RESERVATION_EXPIRED",
   FULFILLMENT_EXCEEDS_RESERVED: "FULFILLMENT_EXCEEDS_RESERVED",
+  RATE_LIMIT_EXCEEDED: "RATE_LIMIT_EXCEEDED",
+  IDEMPOTENCY_KEY_REQUIRED: "IDEMPOTENCY_KEY_REQUIRED",
   IDEMPOTENCY_IN_PROGRESS: "IDEMPOTENCY_IN_PROGRESS",
   IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_BODY:
     "IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_BODY",
+  INSUFFICIENT_SCOPE: "INSUFFICIENT_SCOPE",
+  CREDENTIAL_REVOKED: "CREDENTIAL_REVOKED",
+  CREDENTIAL_EXPIRED: "CREDENTIAL_EXPIRED",
+  INTEGRATION_CLIENT_INACTIVE: "INTEGRATION_CLIENT_INACTIVE",
+  INTEGRATION_CLIENT_ARCHIVED: "INTEGRATION_CLIENT_ARCHIVED",
+  INVALID_WEBHOOK_URL: "INVALID_WEBHOOK_URL",
+  WEBHOOK_ENDPOINT_INACTIVE: "WEBHOOK_ENDPOINT_INACTIVE",
+  RETURN_FULFILLMENT_MISMATCH: "RETURN_FULFILLMENT_MISMATCH",
 } as const;
 
 export type ProblemCodeValue = (typeof ProblemCode)[keyof typeof ProblemCode];
@@ -67,6 +77,7 @@ export class AppError extends Error {
   readonly title: string;
   readonly detail?: string;
   readonly errors?: unknown;
+  readonly headers?: Record<string, string>;
 
   constructor(
     status: number,
@@ -74,6 +85,7 @@ export class AppError extends Error {
     title: string,
     detail?: string,
     errors?: unknown,
+    headers?: Record<string, string>,
   ) {
     super(detail ?? title);
     this.name = "AppError";
@@ -82,6 +94,7 @@ export class AppError extends Error {
     this.title = title;
     this.detail = detail;
     this.errors = errors;
+    this.headers = headers;
   }
 }
 
@@ -133,6 +146,7 @@ export function toProblemResponse(
     return problemResponse(error.status, error.code, error.title, {
       ...(error.detail ? { detail: error.detail } : {}),
       ...(error.errors !== undefined ? { errors: error.errors } : {}),
+      ...(error.headers ? { headers: error.headers } : {}),
       instance: options.instance,
       requestId: options.requestId,
     });
