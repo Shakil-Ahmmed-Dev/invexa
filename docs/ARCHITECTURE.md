@@ -1,4 +1,4 @@
-﻿# Invexa Architecture (Phase 3)
+﻿# Invexa Architecture (Phase 4)
 
 ## Runtime / Deployment
 - **App**: Next.js 16.5.1 (App Router) on Vercel Hobby. Node 22 LTS in CI; local dev on Node 20+.
@@ -27,6 +27,11 @@ src/
       stores.ts           # store lifecycle + settings (currency-change guard)
       warehouses.ts       # warehouses + store_warehouse_access + access check
       members.ts          # user_store_access management
+    inventory/
+      schemas.ts          # Zod contracts for stock, movements, transfers, reconciliation
+      stock.ts            # pool/warehouse locking, operator movements, tracking-mode switch
+      transfers.ts        # warehouse-to-warehouse transfers (paired movements)
+      reconciliation.ts   # read-only ledger vs projection drift report
   server/
     db.ts                 # postgres.js + drizzle
     db-errors.ts          # SQLSTATE mapping -> stable API errors
@@ -57,6 +62,8 @@ Dependency direction: `app -> modules -> server/lib`. Domain services do not imp
 - **Available**: `on_hand - reserved` (central) or `sum(warehouse_stock.on_hand) - reserved` (warehouse mode), computed under lock for mutations.
 - **Ledgers**: `stock_movements` append-only for physical changes; `reservation_events` append-only for reserve/fulfill/release/expire.
 - **No negative stock**: DB CHECKs + locked transactional updates.
+- **Ledger addressing**: a movement with `warehouse_id` NULL changed the CENTRAL pool on-hand; a movement with `warehouse_id` set changed that `warehouse_stock` row. Projections are therefore recomputable from `stock_movements` alone.
+- **Lock order**: `stock_pools` row `FOR UPDATE` (created lazily at zero), then warehouse rows `FOR SHARE` and `warehouse_stock` rows `FOR UPDATE` in ascending warehouse id. Holding the warehouse `FOR SHARE` blocks a concurrent archive, which takes `FOR UPDATE`.
 
 ## Idempotency / Concurrency
 - Idempotency table keyed by `(integration_credential_id, idempotency_key)` stores request hash, status, response snapshot, timestamps (24h retention).

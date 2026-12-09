@@ -57,6 +57,20 @@ import {
   WarehousePage,
   WarehouseUpdate,
 } from "@/modules/stores/schemas";
+import {
+  ReconciliationQuery,
+  ReconciliationReport,
+  StockAdjustmentCreate,
+  StockMovementDto,
+  StockMovementListQuery,
+  StockMovementPage,
+  TrackingModeUpdate,
+  VariantStockDto,
+  WarehouseTransferCreate,
+  WarehouseTransferDto,
+  WarehouseTransferListQuery,
+  WarehouseTransferPage,
+} from "@/modules/inventory/schemas";
 
 /**
  * Generates `openapi.json` from the Zod schemas that also validate requests and
@@ -611,6 +625,83 @@ const document = createDocument({
         requestBody: { required: true, content: json(StoreProductUpdate) },
         responses: {
           "200": { description: "Effective product", content: json(StoreProductDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/inventory/variants/{variantId}": {
+      get: {
+        summary: "Get on-hand, reserved and per-warehouse stock for a variant",
+        requestParams: { path: idPath("variantId") },
+        responses: {
+          "200": { description: "Stock", content: json(VariantStockDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/inventory/variants/{variantId}/tracking-mode": {
+      put: {
+        summary: "Switch a variant from CENTRAL to WAREHOUSE tracking",
+        requestParams: { path: idPath("variantId") },
+        requestBody: { required: true, content: json(TrackingModeUpdate) },
+        responses: {
+          "200": { description: "Stock after the change", content: json(VariantStockDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/inventory/movements": {
+      get: {
+        summary: "List stock movements (ledger)",
+        requestParams: { query: StockMovementListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(StockMovementPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Post an opening, adjustment, write-off or correction movement",
+        requestBody: { required: true, content: json(StockAdjustmentCreate) },
+        responses: {
+          "201": { description: "Movement", content: json(StockMovementDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/inventory/transfers": {
+      get: {
+        summary: "List warehouse transfers",
+        requestParams: { query: WarehouseTransferListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(WarehouseTransferPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Transfer stock between warehouses (WAREHOUSE mode)",
+        requestBody: { required: true, content: json(WarehouseTransferCreate) },
+        responses: {
+          "201": { description: "Transfer", content: json(WarehouseTransferDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/inventory/transfers/{transferId}": {
+      get: {
+        summary: "Get a warehouse transfer",
+        requestParams: { path: idPath("transferId") },
+        responses: {
+          "200": { description: "Transfer", content: json(WarehouseTransferDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/inventory/reconciliation": {
+      get: {
+        summary: "Recompute projections from the ledgers and report drift",
+        requestParams: { query: ReconciliationQuery },
+        responses: {
+          "200": { description: "Report", content: json(ReconciliationReport) },
           ...commonErrors,
         },
       },

@@ -1,4 +1,5 @@
 ﻿import { z } from "zod";
+import { reconcileInventory } from "@/modules/inventory/reconciliation";
 import { getSql } from "@/server/db";
 import { getEnv } from "@/server/env";
 import { getRequestId, problemResponse, ProblemCode } from "@/server/errors";
@@ -55,9 +56,29 @@ async function runCategory(category: Category): Promise<TickResult> {
       const processed = (idempotency[0]?.count ?? 0) + (rateLimits[0]?.count ?? 0);
       return { processed, failed: 0, deadLettered: 0, remaining: 0 };
     }
+    case "reconciliation": {
+      // Report-only (D-007): scan pools within the time budget and log drift.
+      const env = getEnv();
+      const deadline = Date.now() + env.TICK_MAX_DURATION_MS / 2;
+      let processed = 0;
+      let driftCount = 0;
+      let cursor: string | undefined;
+      do {
+        const report = await reconcileInventory({ limit: 200, cursor });
+        processed += report.checkedPools;
+        driftCount += report.drift.length;
+        for (const drift of report.drift) {
+          logger.warn("inventory.drift_detected", { ...drift });
+        }
+        cursor = report.nextCursor ?? undefined;
+      } while (cursor && Date.now() < deadline);
+      if (driftCount > 0) {
+        logger.warn("inventory.reconciliation_drift", { pools: processed, drift: driftCount });
+      }
+      return { processed, failed: driftCount, deadLettered: 0, remaining: cursor ? 1 : 0 };
+    }
     case "expiries":
     case "outbox":
-    case "reconciliation":
       return { processed: 0, failed: 0, deadLettered: 0, remaining: 0 };
     default: {
       const exhaustive: never = category;

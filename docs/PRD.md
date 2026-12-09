@@ -64,6 +64,13 @@ This Phase 1 deliverable establishes the verified repository baseline, architect
 - Store membership (`user_store_access`) management; scoped RBAC for reads; OWNER/ADMIN for platform administration.
 - Transactional audit log entries for every administrative mutation.
 
+## Phase 4 Scope
+- Lazily created per-variant stock pools; CENTRAL and WAREHOUSE on-hand projections maintained alongside append-only `stock_movements`.
+- Operator movements (opening, adjustment, write-off, correction) with no-negative and reserved-floor guards.
+- One-way, audited CENTRAL -> WAREHOUSE tracking-mode switch.
+- Warehouse-to-warehouse transfers with paired TRANSFER_OUT/IN movements.
+- Read-only reconciliation report (API + tick category) comparing ledgers with projections.
+
 ## Risks
 - Better Auth + Next 16.5.1 + Drizzle/Postgres compatibility must be verified before coding around assumptions.
 - Vercel Hobby limits cron/background processing; correctness uses lazy expiry and transactional outbox.

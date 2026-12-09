@@ -52,8 +52,15 @@ Status: `[ ]` pending, `[~]` in progress, `[x]` done, `[!]` blocked.
 - [x] Commit Phase 3 on `phase/3-stores-access`.
 
 ## Phase 4 - Inventory Ledger/Balances
-- [ ] Stock pools, warehouse stock, movements, transfers.
-- [ ] Reconciliation job/reporting.
+- [x] Stock pools (lazy CENTRAL creation), warehouse stock, operator movements with no-negative and reserved-floor guards.
+- [x] One-way CENTRAL -> WAREHOUSE tracking-mode switch via paired CORRECTION movements.
+- [x] Warehouse transfers with paired TRANSFER_OUT/IN movements and unique reference.
+- [x] Reconciliation report (API + `reconciliation` tick category), report-only.
+- [x] Domain error codes: INSUFFICIENT_STOCK, TRACKING_MODE_MISMATCH, TRACKING_MODE_LOCKED, QUANTITY_OUT_OF_RANGE.
+- [x] Extend OpenAPI generation and regenerate `openapi.json`.
+- [x] Unit + integration tests (movements, concurrency, mode switch, transfers, drift).
+- [x] Run typecheck, lint, unit, integration, build.
+- [ ] Commit Phase 4.
 
 ## Phase 5 - Availability & Reservations
 - [ ] Availability endpoint (on_hand/reserved/available/mode/as_of).
