@@ -1,0 +1,58 @@
+﻿# Invexa Decisions Log
+
+This file records binding decisions of record. Superseded ideas are noted explicitly.
+
+## D-001: Single Next.js App (2026-12-09)
+One Next.js 16.5.1 app hosts dashboard, `/api/v1`, internal tick, and Better Auth routes. Modular domain layer avoids coupling to HTTP/UI. **Supersedes:** earlier notion of a dedicated Node worker for MVP.
+
+## D-002: Vercel Hobby MVP (2026-12-09)
+Deploy on Vercel Hobby; no VPS/PaaS/Redis/queue. Postgres outbox + tick endpoint for background work; lazy expiry for correctness; daily cron as backstop. Verify plan limits before deployment. Private repo accepted with manual PR review limitation.
+
+## D-003: PostgreSQL + Drizzle (2026-12-09)
+PostgreSQL 18 (Neon default, vanilla compatible). Drizzle ORM + drizzle-kit generating plain SQL, manually reviewed. `postgres.js` with `prepare: false`. No Prisma.
+
+## D-004: Single Organization, 1:1 Store-ERP (2026-12-09)
+No org/billing layer. One store = one ERP integration always. Per-store integration credentials and access scopes.
+
+## D-005: Catalog + Variants (2026-12-09)
+Products (descriptive) + variants (SKU/base unit, stock/reservation level). Hierarchical categories, brands, units/conversions. No global/variant price fields.
+
+## D-006: Central Inventory Default (2026-12-09)
+`CENTRAL` is platform default: global per-variant pool, warehouse-independent reservations, optional warehouse traceability on fulfillment. `WAREHOUSE` mode additive with explicit audited backfill; no mixed modes per variant.
+
+## D-007: Ledgers + Projections (2026-12-09)
+Immutable `stock_movements` and `reservation_events` are authoritative sources. `stock_pools`/`warehouse_stock` are maintained projections/caches. Reconciliation reports drift; never silently corrects.
+
+## D-008: Reservations (2026-12-09)
+Order-bound, idempotent, all-or-nothing multi-item create. Partial fulfillment allowed; physical stock deducted only on fulfillment. Default `MANUAL` (no auto expiry). `AUTOMATIC`: 60-minute TTL snapshot when enabled; `HYBRID`: schema-ready but rejected until lifecycle conditions are specified from real ERP data. Lazy expiry + sweeper use same transition logic.
+
+## D-009: Store-Only Pricing (2026-12-09)
+`store_products.price_minor_units` BIGINT; currency/tz from `store_settings`; enable requires valid price; no global price fallback; currency change requires explicit audited repricing; historical ERP order snapshots never rewritten.
+
+## D-010: API Conventions (2026-12-09)
+`/api/v1`, Zod-generated+committed OpenAPI, RFC 9457 problem+json with stable `code`, cursor pagination, request IDs, DB rate limits.
+
+## D-011: AuthN/AuthZ (2026-12-09)
+Better Auth DB sessions for humans; hashed per-store API keys for integration clients; global OWNER/ADMIN, store-scoped STORE_MANAGER/VIEWER via `user_store_access`; warehouse-level user RBAC deferred.
+
+## D-012: Idempotency (2026-12-09)
+`(credential, key)` scope, request body hash, response snapshot, 24h retention, replay/409/422 semantics plus domain-level uniqueness.
+
+## D-013: Outbox / Webhooks (2026-12-09)
+Transactional outbox in same DB transaction; no HTTP inside inventory transactions; post-commit best-effort attempt; durable retries via tick. HMAC-SHA256 over `timestamp.rawBody`, 5-min tolerance, ULIDs, commit-safe publication sequence cursor, pull feed + admin replay.
+
+## D-014: Numeric Integrity (2026-12-09)
+Quantities `NUMERIC(18,3)` canonical base units, decimal.js; money `BIGINT` minor units + ISO precision; no floats; quantities in ERP APIs are base units only; reject unsupported precision.
+
+## D-015: Documentation-First / Phases (2026-12-09)
+Phase 1 docs before migration; additive migrations; phase PRs; checklist tracking; no non-local migration without human approval.
+
+## D-016: ERP Artifacts Blocker (2026-12-09)
+Generic adapters and mapping tables only until real Grahok/Pushtidhara schema dumps are supplied; those dumps are hard prerequisites for Phases 9/10.
+
+## D-017: Return Scope (2026-12-09)
+Single `POST /api/v1/returns` with RESTOCK/WRITE_OFF disposition; immutable records; no multi-stage/quarantine state machine in MVP.
+
+## D-018: Catalog API, Effective Product and Pricing (2026-12-09)
+Global catalog reads require a session; global writes require global OWNER/ADMIN. Store product reads require store access; writes require STORE_MANAGER or global admin; invisible stores return 404 and archived stores reject writes. Store product list/detail return the effective product (`getEffectiveProduct`) merging store overrides over catalog; `NULL` descriptive overrides inherit. Price exists only on `store_products`, is parsed with the store currency exponent from `store_settings.currency_code`, and is exposed as a decimal string; enabling requires a non-null price. Catalog lists use an opaque `(created_at, id)` keyset cursor (default 25, max 100). Units are dimension-tagged only; conversions live per variant with the base conversion implicit.
+

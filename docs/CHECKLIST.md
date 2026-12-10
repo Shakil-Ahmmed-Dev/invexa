@@ -1,0 +1,75 @@
+﻿# Invexa Implementation Checklist
+
+Status: `[ ]` pending, `[~]` in progress, `[x]` done, `[!]` blocked.
+
+## Phase 0 - Discovery & Architecture Validation
+- [x] Inspect repository, package manager, Next/TS/Tailwind config.
+- [x] Confirm baseline: Next 16.5.1 scaffold, no DB/auth/API/domain/tests/docs.
+- [x] Confirm constraints: Vercel Hobby, no Redis/worker, Postgres 18, Drizzle.
+- [x] Resolve architecture contradictions (inventory mode, currency placement, HYBRID scope).
+
+## Phase 1 - Foundation
+- [x] Create `docs/PRD.md`, `docs/ARCHITECTURE.md`, `docs/DATABASE.md`, `docs/API.md`, `docs/DECISIONS.md`, `docs/CHECKLIST.md`.
+- [x] Add dependencies (drizzle-orm, drizzle-kit, postgres, better-auth, zod, decimal.js, ulid, vitest, testcontainers, tsx).
+- [x] Add env/config validation and `.env.example`.
+- [x] Implement DB client (`postgres.js`, `prepare:false`) and Drizzle config.
+- [x] Define full foundational schema in Drizzle modules (38 tables).
+- [x] Generate and manually review initial SQL migration (constraints, indexes, append-only triggers).
+- [x] Apply migration to fresh local Postgres 18 and verify one-to-one with `docs/DATABASE.md`.
+- [x] Implement Better Auth (Drizzle adapter, DB sessions) + route handler.
+- [x] Implement `db:seed-owner` (idempotent, no password overwrite, prod guard).
+- [x] Implement `GET /api/v1/health` and `GET /api/v1/me` (problem+json errors).
+- [x] Implement `POST /api/internal/tick` auth/contract (401/400/200 verified).
+- [x] Add Vitest unit/integration setup (Testcontainers + CI service Postgres).
+- [x] Add GitHub Actions CI (typecheck, lint, unit, integration).
+- [x] Run all checks and record results (typecheck, lint, unit 14, integration 3, build, auth smoke).
+- [x] Commit on `phase/1-foundation`.
+- [ ] Open PR to `main` (blocked: no git remote configured).
+
+## Phase 2 - Catalog (products/variants/units/categories/brands)
+- [x] Product/variant/category/brand CRUD services + APIs.
+- [x] Unit conversions and canonical-unit validation.
+- [x] Store product override model (no global price).
+- [x] AuthZ: global catalog writes require OWNER/ADMIN; catalog reads require a session; store products require store access.
+- [x] Opaque keyset pagination (default 25, hard max 100) across catalog lists.
+- [x] Domain error codes: CONFLICT, INVALID_CURSOR, CATEGORY_CYCLE_DETECTED, UNIT_DIMENSION_MISMATCH, CONVERSION_FACTOR_INVALID, INVALID_PRICE, STORE_PRODUCT_PRICE_REQUIRED, STORE_SETTINGS_MISSING, STORE_ARCHIVED.
+- [x] Extend OpenAPI generation and regenerate `openapi.json`.
+- [x] Integration tests for catalog services, store overrides, pricing precision, pagination, and store authorization.
+- [x] Run typecheck, lint, unit, integration, build; commit Phase 2.
+
+## Phase 3 - Stores/Warehouses/Access
+- [ ] Store, store settings, warehouse, store_warehouse_access management.
+- [ ] RBAC and scoped authorization enforcement.
+
+## Phase 4 - Inventory Ledger/Balances
+- [ ] Stock pools, warehouse stock, movements, transfers.
+- [ ] Reconciliation job/reporting.
+
+## Phase 5 - Availability & Reservations
+- [ ] Availability endpoint (on_hand/reserved/available/mode/as_of).
+- [ ] Reservation create/fulfill/cancel/expire with lazy expiry.
+
+## Phase 6 - Auth/Credentials
+- [ ] Integration client/credential management, rotation, scopes.
+- [ ] Rate limits and idempotency middleware.
+
+## Phase 7 - Returns/Outbox/Webhooks
+- [ ] Returns endpoint.
+- [ ] Outbox delivery, HMAC signatures, pull feed, replay.
+
+## Phase 8 - Operations Hardening
+- [ ] Metrics/logging/alerting, backup/restore docs, `docs/OPERATIONS.md`.
+
+## Phase 9 - ERP Integration (BLOCKED: schema dumps required)
+- [ ] Obtain Grahok/Pushtidhara schema dumps/samples.
+- [ ] Define adapter contracts and field mappings.
+
+## Phase 10 - Migration/Import (BLOCKED: Phase 9)
+- [ ] Dry-run import, mapping, opening stock, reconciliation reports.
+
+## Blockers / Prerequisites
+- [!] Real Grahok/Pushtidhara schema dumps required before Phase 9/10.
+- [!] HYBRID reservation policy semantics undefined until real order lifecycle statuses known.
+- [!] Vercel Hobby cron limits mean lazy expiry is mandatory; sweeper is backstop.
+- [!] Private free GitHub repo may not enforce required status checks.
+- [!] No GitHub remote configured in local repo yet (Phase 1 task).

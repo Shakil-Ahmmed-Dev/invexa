@@ -1,0 +1,76 @@
+﻿# Invexa Architecture (Phase 2)
+
+## Runtime / Deployment
+- **App**: Next.js 16.5.1 (App Router) on Vercel Hobby. Node 22 LTS in CI; local dev on Node 20+.
+- **DB**: PostgreSQL 18 (Neon default; vanilla Postgres/Docker also supported). Single database.
+- **Background**: no dedicated worker. Vercel Cron hits `POST /api/internal/tick` (secret-protected). Tick drains bounded batches (<=50 jobs, ~20s budget) using Postgres claims/leases. Daily Vercel cron is backstop only; correctness never depends on cron cadence.
+- **Correctness rule**: lazy reservation expiry on relevant reads/writes; sweeper is best-effort.
+
+## Module Layout
+```
+src/
+  app/
+    api/v1/...            # thin route handlers (validation, auth, call service, map errors)
+    api/internal/tick/    # internal dispatcher
+    (dashboard)/...       # admin UI (placeholder/layout only as needed)
+  modules/
+    catalog/
+      schemas.ts          # Zod contracts (single source of truth, also rendered to OpenAPI)
+      categories.ts       # category CRUD + cycle detection
+      brands.ts           # brand CRUD
+      units.ts            # measurement units
+      products.ts         # products + variants, canonical-unit validation
+      conversions.ts      # per-variant unit conversions
+      store-products.ts   # store overrides + getEffectiveProduct
+  server/
+    db.ts                 # postgres.js + drizzle
+    db-errors.ts          # SQLSTATE mapping -> stable API errors
+    auth.ts               # Better Auth config
+    authz.ts              # session user, global role, store access
+    pagination.ts         # opaque keyset cursor helpers
+    http.ts               # route handler wrapper, body/query parsing
+    env.ts                # env parsing/validation
+    logger.ts
+    errors.ts             # problem+json helpers + stable codes
+  lib/
+    money.ts              # bigint minor units, currency precision
+    quantity.ts           # decimal.js NUMERIC(18,3) + conversion helpers
+    ulid.ts
+    signature.ts          # webhook HMAC
+```
+Dependency direction: `app -> modules -> server/lib`. Domain services do not import Next request/response objects.
+
+## Data Flow
+- Route handler: authenticate -> authorize -> validate (Zod) -> service -> response.
+- Stock-changing services: open transaction -> lock `stock_pools` row (`FOR UPDATE`) in ascending variant order -> validate invariants -> write movement/event/balance/outbox/idempotency/audit -> commit.
+- Outbox/webhooks: insert outbox row in same transaction; after commit attempt best-effort delivery (never blocks response correctness); tick retries durably.
+
+## Inventory Model
+- **Authoritative physical stock**: global per variant (`stock_pools`). Central mode stores `on_hand_quantity` in pool; warehouse mode stores on-hand in `warehouse_stock` and keeps pool as reserved/lock anchor.
+- **Reserved**: global per variant in `stock_pools.reserved_quantity`; never per-warehouse.
+- **Available**: `on_hand - reserved` (central) or `sum(warehouse_stock.on_hand) - reserved` (warehouse mode), computed under lock for mutations.
+- **Ledgers**: `stock_movements` append-only for physical changes; `reservation_events` append-only for reserve/fulfill/release/expire.
+- **No negative stock**: DB CHECKs + locked transactional updates.
+
+## Idempotency / Concurrency
+- Idempotency table keyed by `(integration_credential_id, idempotency_key)` stores request hash, status, response snapshot, timestamps (24h retention).
+- Same key + same hash + completed => replay response. In-progress => 409 `IDEMPOTENCY_IN_PROGRESS`. Different hash => 422 `IDEMPOTENCY_KEY_REUSED_WITH_DIFFERENT_BODY`.
+- Domain uniqueness guards supplement idempotency (e.g. store+external order reference).
+
+## AuthN/AuthZ
+- Humans: Better Auth (email/password), DB sessions, admin-created users, owner seeded.
+- Machines: integration credential per store (`erp_clients` 1:1 store), API key hashed at rest, shown once, scoped.
+- Authorization: server-side policies; store access via `user_store_access`; warehouse fulfillment gated by `store_warehouse_access` in both modes.
+- Internal: `tick` uses `Authorization: Bearer $CRON_SECRET` constant-time compare.
+
+## Error Handling
+- RFC 9457 Problem Details (`application/problem+json`) with stable `code`, `type`, `title`, `status`, `detail`, optional `errors`/`instance`.
+- No secrets/PII leakage in logs or problem details.
+
+## Observability / Ops
+- Structured logs with request ID.
+- Audit log append-only for critical mutations.
+- Tick returns counters; delivery attempts recorded.
+
+## Vercel Constraints (Hobby)
+- Cron daily; function duration limited; private repo cannot enforce required GH checks. Mitigations documented; architecture remains portable to Vercel Pro + dedicated worker.
