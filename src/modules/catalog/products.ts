@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, ilike, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, ilike, or, sql, type SQL } from "drizzle-orm";
 import { z } from "zod";
 import { productVariants, products, units } from "@/db/schema";
 import { mapWriteError } from "@/server/db-errors";
@@ -11,6 +11,8 @@ import {
   ProductListQuery,
   VariantDto,
   VariantListQuery,
+  VariantSearchItemDto,
+  VariantSearchQuery,
   type ProductInput,
   type ProductPatch,
   type VariantInput,
@@ -22,6 +24,7 @@ type VariantRow = typeof productVariants.$inferSelect;
 type ProductDtoShape = z.infer<typeof ProductDto>;
 type VariantDtoShape = z.infer<typeof VariantDto>;
 type ProductDetailShape = z.infer<typeof ProductDetail>;
+type VariantSearchItemShape = z.infer<typeof VariantSearchItemDto>;
 
 function toProductDto(row: ProductRow): ProductDtoShape {
   return {
@@ -254,6 +257,57 @@ export async function listVariants(
     nextCursor:
       rows.length > query.limit && last
         ? encodeCursor(last.createdAt, last.id)
+        : null,
+  };
+}
+
+export async function searchVariants(
+  query: z.infer<typeof VariantSearchQuery>,
+): Promise<{ data: VariantSearchItemShape[]; nextCursor: string | null }> {
+  const conditions: SQL[] = [];
+  if (query.productId) conditions.push(eq(productVariants.productId, query.productId));
+  if (query.status) conditions.push(eq(productVariants.status, query.status));
+  if (query.q) {
+    const pattern = `%${query.q}%`;
+    const match = or(
+      ilike(productVariants.sku, pattern),
+      ilike(productVariants.barcode, pattern),
+      ilike(products.name, pattern),
+    );
+    if (match) conditions.push(match);
+  }
+  if (query.cursor) {
+    const cursor = decodeCursor(query.cursor);
+    conditions.push(
+      sql`(${productVariants.createdAt}, ${productVariants.id}) < (${cursor.createdAt.toISOString()}::timestamptz, ${cursor.id}::uuid)`,
+    );
+  }
+
+  const rows = await getDb()
+    .select({
+      variant: productVariants,
+      productName: products.name,
+      productSlug: products.slug,
+      productStatus: products.status,
+    })
+    .from(productVariants)
+    .innerJoin(products, eq(products.id, productVariants.productId))
+    .where(conditions.length ? and(...conditions) : undefined)
+    .orderBy(desc(productVariants.createdAt), desc(productVariants.id))
+    .limit(query.limit + 1);
+
+  const page = rows.slice(0, query.limit);
+  const last = page.at(-1);
+  return {
+    data: page.map((row) => ({
+      ...toVariantDto(row.variant),
+      productName: row.productName,
+      productSlug: row.productSlug,
+      productStatus: row.productStatus,
+    })),
+    nextCursor:
+      rows.length > query.limit && last
+        ? encodeCursor(last.variant.createdAt, last.variant.id)
         : null,
   };
 }

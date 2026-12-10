@@ -39,6 +39,18 @@
   --color-popover: var(--popover);
   --color-card-foreground: var(--card-foreground);
   --color-card: var(--card);
+  --color-status-success: var(--status-success);
+  --color-status-success-foreground: var(--status-success-foreground);
+  --color-status-success-muted: var(--status-success-muted);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-foreground: var(--status-warning-foreground);
+  --color-status-warning-muted: var(--status-warning-muted);
+  --color-status-info: var(--status-info);
+  --color-status-info-foreground: var(--status-info-foreground);
+  --color-status-info-muted: var(--status-info-muted);
+  --color-status-danger: var(--status-danger);
+  --color-status-danger-foreground: var(--status-danger-foreground);
+  --color-status-danger-muted: var(--status-danger-muted);
   --radius-sm: calc(var(--radius) * 0.6);
   --radius-md: calc(var(--radius) * 0.8);
   --radius-lg: var(--radius);
@@ -81,6 +93,18 @@
   --sidebar-accent-foreground: oklch(0.205 0 0);
   --sidebar-border: oklch(0.922 0 0);
   --sidebar-ring: oklch(0.708 0 0);
+  --status-success: oklch(0.527 0.154 150.069);
+  --status-success-foreground: oklch(0.393 0.095 152.535);
+  --status-success-muted: oklch(0.962 0.044 156.743);
+  --status-warning: oklch(0.666 0.179 58.318);
+  --status-warning-foreground: oklch(0.473 0.137 46.201);
+  --status-warning-muted: oklch(0.962 0.059 95.617);
+  --status-info: oklch(0.546 0.245 262.881);
+  --status-info-foreground: oklch(0.424 0.199 265.638);
+  --status-info-muted: oklch(0.951 0.026 236.824);
+  --status-danger: oklch(0.577 0.245 27.325);
+  --status-danger-foreground: oklch(0.505 0.213 27.518);
+  --status-danger-muted: oklch(0.954 0.038 20.663);
 }
 
 .dark {
@@ -115,6 +139,18 @@
   --sidebar-accent-foreground: oklch(0.985 0 0);
   --sidebar-border: oklch(1 0 0 / 10%);
   --sidebar-ring: oklch(0.556 0 0);
+  --status-success: oklch(0.696 0.17 162.48);
+  --status-success-foreground: oklch(0.845 0.143 164.978);
+  --status-success-muted: oklch(0.262 0.051 172.552);
+  --status-warning: oklch(0.769 0.188 70.08);
+  --status-warning-foreground: oklch(0.879 0.169 91.605);
+  --status-warning-muted: oklch(0.279 0.077 45.635);
+  --status-info: oklch(0.623 0.214 259.815);
+  --status-info-foreground: oklch(0.809 0.105 251.813);
+  --status-info-muted: oklch(0.257 0.09 281.288);
+  --status-danger: oklch(0.704 0.191 22.216);
+  --status-danger-foreground: oklch(0.808 0.114 19.571);
+  --status-danger-muted: oklch(0.258 0.092 26.042);
 }
 
 @layer base {

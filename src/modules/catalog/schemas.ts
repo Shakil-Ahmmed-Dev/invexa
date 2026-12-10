@@ -262,6 +262,28 @@ export const VariantListQuery = z
   .object({ ...paginationQuery })
   .strict();
 
+export const VariantSearchItemDto = VariantDto.extend({
+  productName: z.string(),
+  productSlug: z.string(),
+  productStatus: catalogStatus,
+}).meta({ id: "VariantSearchItem" });
+
+export const VariantSearchPage = z
+  .object({
+    data: z.array(VariantSearchItemDto),
+    nextCursor: z.string().nullable(),
+  })
+  .meta({ id: "VariantSearchPage" });
+
+export const VariantSearchQuery = z
+  .object({
+    ...paginationQuery,
+    q: z.string().trim().min(1).max(200).optional(),
+    status: catalogStatus.optional(),
+    productId: z.uuid().optional(),
+  })
+  .strict();
+
 export const VariantUpdate = z
   .object({
     sku: z.string().trim().min(1).max(64).optional(),

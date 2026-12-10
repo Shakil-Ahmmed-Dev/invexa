@@ -258,6 +258,42 @@ export const ReconciliationQuery = z
   })
   .strict();
 
+export const StockBalanceItemDto = z
+  .object({
+    variantId: z.uuid(),
+    productId: z.uuid(),
+    productName: z.string(),
+    productSlug: z.string(),
+    sku: z.string(),
+    barcode: z.string().nullable(),
+    baseUnitCode: z.string(),
+    variantStatus: z.enum(["DRAFT", "ACTIVE", "ARCHIVED"]),
+    trackingMode,
+    onHand: quantity,
+    reserved: quantity,
+    available: quantity,
+    warehouseCount: z.number().int().nonnegative(),
+    updatedAt: z.iso.datetime().nullable(),
+  })
+  .meta({ id: "StockBalanceItem" });
+
+export const StockBalancePage = z
+  .object({
+    data: z.array(StockBalanceItemDto),
+    nextCursor: z.string().nullable(),
+  })
+  .meta({ id: "StockBalancePage" });
+
+export const StockBalanceListQuery = z
+  .object({
+    ...paginationQuery,
+    q: z.string().trim().min(1).max(200).optional(),
+    trackingMode: trackingMode.optional(),
+    warehouseId: z.uuid().optional(),
+  })
+  .strict();
+
 export type StockAdjustmentInput = z.infer<typeof StockAdjustmentCreate>;
 export type TrackingModeInput = z.infer<typeof TrackingModeUpdate>;
 export type WarehouseTransferInput = z.infer<typeof WarehouseTransferCreate>;
+export type StockBalanceItemShape = z.infer<typeof StockBalanceItemDto>;

@@ -105,6 +105,17 @@ Status: `[ ]` pending, `[~]` in progress, `[x]` done, `[!]` blocked.
 - [x] Read-only `REPEATABLE READ` migration reconciliation report (`GET .../imports/{batchId}/reconciliation`) comparing legacy ERP prices/stock against Invexa mappings, `store_products`, projections, `OPENING` movements, and `checkVariantLedgerDrift`.
 - [x] Add `IMPORT_BATCH_NOT_EXECUTABLE` / `IMPORT_BATCH_NOT_CANCELLABLE` problem codes, regenerate `openapi.json`, update docs (`API.md`, `ARCHITECTURE.md`, `DECISIONS.md`), and add unit + integration tests.
 
+## Phase 11 - Frontend Control Plane
+- [x] Prerequisite backend endpoints (`POST /api/v1/me/password`, `GET /api/v1/variants`, `GET /api/v1/inventory/balances`, `GET/POST/PATCH /api/v1/users`) + `openapi.json` regeneration.
+- [x] Next.js 16.5 `src/proxy.ts`, Better Auth client/session gate (`React.cache` + `<Suspense>`), `/login`, and mandatory `/change-password` flow.
+- [x] Collapsible `AppShell` (`AppSidebar`, `AppHeader`, Store Switcher, `Cmd+K` Command Palette, light/dark `ThemeProvider`) and shared UI toolkit (`apiFetch`, `VariantPicker`, `QuantityInput`, `MoneyInput`, `CursorPagination`, `SecretRevealDialog`, `ProblemAlert`, `ConfirmDialog`, `JsonViewer`).
+- [x] Role-adaptive `/` Overview Dashboard, `/ops` metrics & alerts, and `/ops/audit-logs` diff explorer.
+- [x] Global Catalog (`/catalog/products`, `/catalog/products/[productId]` + unit conversions, `/catalog/categories`, `/catalog/brands`, `/catalog/units`) and Store Product merchandising.
+- [x] Stores (`/stores`, `/stores/[storeId]` tabbed workspace), `/warehouses`, and `/users`.
+- [x] Inventory (`/inventory`, `/inventory/movements`, `/inventory/transfers`, `/inventory/reconciliation`), `/availability`, `/reservations`, `/reservations/[reservationId]`, and `/returns`.
+- [x] Integrations (`/integrations`, `/integrations/[clientId]`, `/integrations/[clientId]/imports/[batchId]`, `/integrations/adapters`) and `/outbox` events/deliveries replay.
+- [x] Verified `pnpm typecheck`, `pnpm lint`, `pnpm test` (81 unit tests), and `pnpm build` (61 routes with `cacheComponents` & `partialPrefetching`).
+
 ## Blockers / Prerequisites
 - [!] HYBRID reservation policy semantics remain deferred unless real order lifecycle conditions require mid-fulfillment partial-expiry rules.
 - [!] Vercel Hobby cron limits mean lazy expiry is mandatory; sweeper is backstop.

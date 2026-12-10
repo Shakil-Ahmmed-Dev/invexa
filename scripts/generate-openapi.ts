@@ -34,8 +34,17 @@ import {
   VariantDto,
   VariantListQuery,
   VariantPage,
+  VariantSearchPage,
+  VariantSearchQuery,
   VariantUpdate,
 } from "@/modules/catalog/schemas";
+import {
+  UserCreate,
+  UserDto,
+  UserListQuery,
+  UserPage,
+  UserUpdate,
+} from "@/modules/users/schemas";
 import {
   StoreCreate,
   StoreDetail,
@@ -61,6 +70,8 @@ import {
   ReconciliationQuery,
   ReconciliationReport,
   StockAdjustmentCreate,
+  StockBalanceListQuery,
+  StockBalancePage,
   StockMovementDto,
   StockMovementListQuery,
   StockMovementPage,
@@ -310,6 +321,69 @@ const document = createDocument({
         },
       },
     },
+    "/api/v1/me/password": {
+      post: {
+        summary: "Change current user password and clear mustChangePassword flag",
+        requestBody: {
+          required: true,
+          content: json(
+            z
+              .object({
+                currentPassword: z.string().min(1),
+                newPassword: z.string().min(8).max(128),
+                revokeOtherSessions: z.boolean().optional(),
+              })
+              .meta({ id: "PasswordChangeInput" }),
+          ),
+        },
+        responses: {
+          "200": {
+            description: "Password updated",
+            content: json(
+              z.object({ ok: z.literal(true), mustChangePassword: z.literal(false) }),
+            ),
+          },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/users": {
+      get: {
+        summary: "List platform users (OWNER/ADMIN)",
+        requestParams: { query: UserListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(UserPage) },
+          ...commonErrors,
+        },
+      },
+      post: {
+        summary: "Create a staff user (OWNER/ADMIN)",
+        requestBody: { required: true, content: json(UserCreate) },
+        responses: {
+          "201": { description: "Created", content: json(UserDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/users/{userId}": {
+      get: {
+        summary: "Get a user by id (OWNER/ADMIN)",
+        requestParams: { path: z.object({ userId: z.string().min(1) }) },
+        responses: {
+          "200": { description: "User", content: json(UserDto) },
+          ...commonErrors,
+        },
+      },
+      patch: {
+        summary: "Update a user's name, role, or password reset requirement (OWNER/ADMIN)",
+        requestParams: { path: z.object({ userId: z.string().min(1) }) },
+        requestBody: { required: true, content: json(UserUpdate) },
+        responses: {
+          "200": { description: "Updated", content: json(UserDto) },
+          ...commonErrors,
+        },
+      },
+    },
     "/api/internal/tick": {
       get: {
         summary: "Vercel Cron entrypoint to run bounded background work",
@@ -502,6 +576,16 @@ const document = createDocument({
         requestBody: { required: true, content: json(VariantUpdate) },
         responses: {
           "200": { description: "Updated", content: json(VariantDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/variants": {
+      get: {
+        summary: "Search product variants across the global catalog",
+        requestParams: { query: VariantSearchQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(VariantSearchPage) },
           ...commonErrors,
         },
       },
@@ -737,6 +821,16 @@ const document = createDocument({
         requestBody: { required: true, content: json(StoreProductUpdate) },
         responses: {
           "200": { description: "Effective product", content: json(StoreProductDto) },
+          ...commonErrors,
+        },
+      },
+    },
+    "/api/v1/inventory/balances": {
+      get: {
+        summary: "List paginated stock balances across variants",
+        requestParams: { query: StockBalanceListQuery },
+        responses: {
+          "200": { description: "Cursor page", content: json(StockBalancePage) },
           ...commonErrors,
         },
       },

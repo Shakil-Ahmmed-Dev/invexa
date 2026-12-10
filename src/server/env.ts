@@ -56,11 +56,31 @@ const EnvSchema = z.object({
 
 export type Env = z.infer<typeof EnvSchema>;
 
+/**
+ * Convert empty or whitespace-only environment values (e.g. `KEY=` in `.env`)
+ * to `undefined` so optional/defaulted schema fields behave as unset, while
+ * leaving non-empty values (including any leading/trailing spaces) intact.
+ */
+function normalizeEnv(
+  raw: NodeJS.ProcessEnv,
+): Record<string, string | undefined> {
+  const normalized: Record<string, string | undefined> = {};
+  for (const [key, value] of Object.entries(raw)) {
+    normalized[key] =
+      typeof value === "string" && value.trim() === "" ? undefined : value;
+  }
+  return normalized;
+}
+
+export function parseEnv(raw: NodeJS.ProcessEnv): Env {
+  return EnvSchema.parse(normalizeEnv(raw));
+}
+
 let cached: Env | undefined;
 
 export function getEnv(): Env {
   if (!cached) {
-    cached = EnvSchema.parse(process.env);
+    cached = parseEnv(process.env);
   }
   return cached;
 }
