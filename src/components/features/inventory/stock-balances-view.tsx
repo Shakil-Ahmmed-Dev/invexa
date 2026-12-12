@@ -254,6 +254,7 @@ export function StockBalancesView() {
             <Button
               size="sm"
               variant="outline"
+              nativeButton={false}
               render={<Link href="/inventory/movements" />}
             >
               <IconHistory data-icon="inline-start" />
@@ -263,6 +264,7 @@ export function StockBalancesView() {
               <Button
                 size="sm"
                 variant="outline"
+                nativeButton={false}
                 render={<Link href="/inventory/transfers" />}
               >
                 <IconArrowsLeftRight data-icon="inline-start" />
@@ -548,6 +550,7 @@ export function StockBalancesView() {
                   <Button
                     size="sm"
                     variant="outline"
+                    nativeButton={false}
                     render={
                       <Link
                         href={`/inventory/movements?variantId=${selectedRow.variantId}`}
@@ -560,6 +563,7 @@ export function StockBalancesView() {
                   <Button
                     size="sm"
                     variant="outline"
+                    nativeButton={false}
                     render={
                       <Link href={`/catalog/products/${selectedRow.productId}`} />
                     }

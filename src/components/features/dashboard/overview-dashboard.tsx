@@ -157,12 +157,20 @@ export function OverviewDashboard() {
               Refresh
             </Button>
             {isGlobalAdmin ? (
-              <Button size="sm" render={<Link href="/inventory/movements" />}>
+              <Button
+                size="sm"
+                nativeButton={false}
+                render={<Link href="/inventory/movements" />}
+              >
                 <IconPlus data-icon="inline-start" />
                 Post movement
               </Button>
             ) : (
-              <Button size="sm" render={<Link href="/reservations" />}>
+              <Button
+                size="sm"
+                nativeButton={false}
+                render={<Link href="/reservations" />}
+              >
                 <IconPlus data-icon="inline-start" />
                 Reservations
               </Button>
@@ -190,6 +198,7 @@ export function OverviewDashboard() {
             <Button
               size="xs"
               variant="outline"
+              nativeButton={false}
               render={<Link href="/ops" />}
             >
               Inspect alerts
@@ -313,6 +322,7 @@ export function OverviewDashboard() {
                   <Button
                     variant="outline"
                     size="xs"
+                    nativeButton={false}
                     render={<Link href="/inventory/movements" />}
                   >
                     View all
@@ -329,7 +339,11 @@ export function OverviewDashboard() {
                       </EmptyDescription>
                     </EmptyHeader>
                     <EmptyContent>
-                      <Button size="sm" render={<Link href="/inventory/movements" />}>
+                      <Button
+                        size="sm"
+                        nativeButton={false}
+                        render={<Link href="/inventory/movements" />}
+                      >
                         Post movement
                       </Button>
                     </EmptyContent>
@@ -382,6 +396,7 @@ export function OverviewDashboard() {
                 <Button
                   variant="outline"
                   size="sm"
+                  nativeButton={false}
                   render={<Link href="/catalog/products" />}
                 >
                   Open catalog
@@ -397,6 +412,7 @@ export function OverviewDashboard() {
                 <Button
                   variant="outline"
                   size="sm"
+                  nativeButton={false}
                   render={<Link href="/inventory/reconciliation" />}
                 >
                   Run scan
@@ -412,6 +428,7 @@ export function OverviewDashboard() {
                 <Button
                   variant="outline"
                   size="sm"
+                  nativeButton={false}
                   render={<Link href="/integrations" />}
                 >
                   Manage clients
@@ -427,6 +444,7 @@ export function OverviewDashboard() {
                 <Button
                   variant="outline"
                   size="sm"
+                  nativeButton={false}
                   render={<Link href="/ops/audit-logs" />}
                 >
                   Browse logs
@@ -471,6 +489,7 @@ export function OverviewDashboard() {
                     <Button
                       size="xs"
                       variant="outline"
+                      nativeButton={false}
                       render={<Link href={`/stores/${store.storeId}`} />}
                     >
                       Products & Pricing
@@ -478,6 +497,7 @@ export function OverviewDashboard() {
                     <Button
                       size="xs"
                       variant="outline"
+                      nativeButton={false}
                       render={<Link href="/reservations" />}
                     >
                       Reservations
@@ -502,6 +522,7 @@ export function OverviewDashboard() {
                 <Button
                   size="xs"
                   variant="outline"
+                  nativeButton={false}
                   render={<Link href="/returns" />}
                 >
                   Open returns

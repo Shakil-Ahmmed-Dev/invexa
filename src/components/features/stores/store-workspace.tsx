@@ -79,7 +79,11 @@ export function StoreWorkspace({ storeId }: { storeId: string }) {
     return (
       <div className="flex flex-col gap-4">
         <ProblemAlert error={error} />
-        <Button variant="outline" render={<Link href="/stores" />}>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<Link href="/stores" />}
+        >
           Back to stores
         </Button>
       </div>

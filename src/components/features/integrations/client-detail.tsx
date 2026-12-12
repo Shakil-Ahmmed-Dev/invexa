@@ -113,7 +113,11 @@ export function IntegrationClientDetailView({
     return (
       <div className="flex flex-col gap-4">
         <ProblemAlert error={error} />
-        <Button variant="outline" render={<Link href="/integrations" />}>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<Link href="/integrations" />}
+        >
           Back to clients
         </Button>
       </div>

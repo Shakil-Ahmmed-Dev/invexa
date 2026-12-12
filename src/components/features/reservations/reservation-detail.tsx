@@ -135,7 +135,11 @@ export function ReservationDetailView({
     return (
       <div className="flex flex-col gap-4">
         <ProblemAlert error={error} />
-        <Button variant="outline" render={<Link href="/reservations" />}>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<Link href="/reservations" />}
+        >
           Back to reservations
         </Button>
       </div>

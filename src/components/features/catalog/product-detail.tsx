@@ -336,7 +336,11 @@ export function ProductDetailView({ productId }: { productId: string }) {
     return (
       <div className="flex flex-col gap-4">
         <ProblemAlert error={error} />
-        <Button variant="outline" render={<Link href="/catalog/products" />}>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<Link href="/catalog/products" />}
+        >
           Back to products
         </Button>
       </div>
@@ -477,6 +481,7 @@ export function ProductDetailView({ productId }: { productId: string }) {
                           <Button
                             size="xs"
                             variant="outline"
+                            nativeButton={false}
                             render={<Link href={`/inventory?q=${encodeURIComponent(v.sku)}`} />}
                           >
                             <IconBoxSeam data-icon="inline-start" />

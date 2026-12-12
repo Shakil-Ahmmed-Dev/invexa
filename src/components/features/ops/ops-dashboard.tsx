@@ -179,6 +179,7 @@ export function OpsDashboard() {
                 <Button
                   size="xs"
                   variant="outline"
+                  nativeButton={false}
                   render={<Link href="/outbox" />}
                 >
                   Open outbox
@@ -199,6 +200,7 @@ export function OpsDashboard() {
                 <Button
                   size="xs"
                   variant="outline"
+                  nativeButton={false}
                   render={<Link href="/reservations" />}
                 >
                   View

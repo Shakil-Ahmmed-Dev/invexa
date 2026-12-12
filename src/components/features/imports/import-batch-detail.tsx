@@ -152,7 +152,11 @@ export function ImportBatchDetailView({
     return (
       <div className="flex flex-col gap-4">
         <ProblemAlert error={error} />
-        <Button variant="outline" render={<Link href={`/integrations/${clientId}`} />}>
+        <Button
+          variant="outline"
+          nativeButton={false}
+          render={<Link href={`/integrations/${clientId}`} />}
+        >
           Back to client
         </Button>
       </div>
